@@ -1,0 +1,3346 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Prog7000 Commissioning</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='2' y='2' width='60' height='60' rx='14' fill='%23ffffff' stroke='%23c0392b' stroke-width='4'/%3E%3Ctext x='32' y='24' text-anchor='middle' font-family='Arial, Helvetica, sans-serif' font-weight='700' font-size='15' fill='%23c0392b'%3EProg%3C/text%3E%3Ctext x='32' y='40' text-anchor='middle' font-family='Arial, Helvetica, sans-serif' font-weight='700' font-size='15' fill='%23c0392b'%3E7000%3C/text%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='2' y='2' width='60' height='60' rx='14' fill='%23ffffff' stroke='%23c0392b' stroke-width='4'/%3E%3Ctext x='32' y='24' text-anchor='middle' font-family='Arial, Helvetica, sans-serif' font-weight='700' font-size='15' fill='%23c0392b'%3EProg%3C/text%3E%3Ctext x='32' y='40' text-anchor='middle' font-family='Arial, Helvetica, sans-serif' font-weight='700' font-size='15' fill='%23c0392b'%3E7000%3C/text%3E%3C/svg%3E">
+<style>
+  :root {
+    --blue: #2f5fd9;
+    --blue-dark: #1f3f99;
+    --grey-bg: #f3f4f6;
+    --grey-border: #d9dde3;
+    --grey-text: #8a93a3;
+    --green: #1f9254;
+    --red: #c0392b;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--grey-bg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    color: #1a1d24;
+    height: 100%;
+  }
+  #app {
+    max-width: 430px;
+    margin: 0 auto;
+    /* A real height (not min-height) is required here: flex:1 children
+       only get clipped/scrollable (see #seqScreen's overflow-y: auto)
+       when this container has an actual height to divide up — with only
+       min-height, the browser just grows #app to fit all content instead,
+       and the bottom nav gets pushed below the screen on a short viewport. */
+    height: 100vh;
+    height: 100dvh;
+    background: #fff;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ---- Header ---- */
+  header {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--grey-border);
+  }
+  #backBtn {
+    width: 34px; height: 34px;
+    border: none; background: none;
+    display: flex; align-items: center; justify-content: center;
+    color: #1a1d24;
+    cursor: pointer;
+  }
+  #backBtn svg { width: 20px; height: 20px; }
+  #logoBadge {
+    border: 2px solid #c0392b;
+    border-radius: 5px;
+    padding: 3px 13px;
+    font-weight: 800;
+    letter-spacing: 2px;
+    color: #c0392b;
+    font-size: 21px;
+  }
+  #headerCenter { display: flex; align-items: center; gap: 8px; }
+
+  /* ---- Battery / USB indicator — reads the firmware's own periodic
+     "Vbat = ... %" and "USB Status - ..." diagnostic lines (sent every
+     ~3.5s regardless of which screen is open), so it works everywhere,
+     Loop test included. ---- */
+  #batteryIndicator {
+    display: flex; align-items: center; gap: 4px;
+    color: #1a1d24;
+    font-size: 13px; font-weight: 600;
+  }
+  #batteryIndicator svg { width: 26px; height: 23px; flex-shrink: 0; }
+  #batteryIndicator.low { color: var(--red); }
+  #batteryIndicator.medium { color: #d98c1f; }
+  #batteryIndicator.full { color: var(--green); }
+  /* The charging bolt lives inside the same <svg> as the battery body (not
+     a second icon next to it) and is drawn in white over the fill — same
+     "bolt punched through a colored battery" look as the OS battery-tray
+     icon — so it only shows up when there's something solid to sit on. */
+  #batteryBolt { display: none; }
+  #batteryIndicator.charging #batteryBolt { display: block; }
+  #headerIcons { display: flex; gap: 8px; position: relative; }
+  .iconBtn {
+    width: 34px; height: 34px;
+    border-radius: 8px;
+    border: 1px solid var(--grey-border);
+    background: #fff;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .iconBtn svg { width: 18px; height: 18px; }
+  #bleIconBtn.connected { color: var(--blue); border-color: var(--blue); }
+  #bleIconBtn.disconnected { color: var(--grey-text); }
+  #settingsBtn { color: #1a1d24; cursor: pointer; }
+  #settingsBtn.active { color: var(--blue); border-color: var(--blue); background: #eef2fb; }
+
+  /* ---- Settings dropdown (opened from the person icon) ---- */
+  #settingsMenu {
+    display: none;
+    position: absolute; top: calc(100% + 6px); right: 0;
+    min-width: 170px;
+    background: #fff; border: 1px solid var(--grey-border); border-radius: 10px;
+    box-shadow: 0 6px 20px rgba(0,0,0,0.14);
+    padding: 4px;
+    z-index: 50;
+  }
+  #settingsMenu.open { display: block; }
+  .settingsMenuItem {
+    width: 100%; display: flex; align-items: center; justify-content: space-between;
+    gap: 10px; padding: 10px 10px; border-radius: 8px;
+    border: none; background: none; cursor: pointer;
+    font-size: 15px; font-family: inherit; color: #1a1d24;
+  }
+  .settingsMenuItem:active { background: var(--grey-bg); }
+  .settingsMenuItem .on { color: var(--blue); font-weight: 600; }
+
+  /* ---- device revision badge ---- */
+  #doneBadge {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 6px 0 2px;
+    font-size: 15px;
+    color: var(--grey-text);
+  }
+
+  /* ---- Body ---- */
+  main {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 8px 18px 0;
+  }
+
+  /* -- connect / scanning screen -- */
+  #connectScreen {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+  }
+  #connectCircle {
+    width: 190px; height: 190px;
+    border-radius: 50%;
+    border: 1px solid var(--grey-border);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    cursor: pointer;
+    background: #fff;
+    position: relative;
+  }
+  #connectCircle svg { width: 30px; height: 30px; color: var(--blue); }
+  #connectCircle .title { font-weight: 600; font-size: 18px; }
+  #connectCircle .sub { font-size: 15px; color: var(--blue); direction: rtl; }
+  #scanRing {
+    position: absolute;
+    top: -1px; left: -1px; right: -1px; bottom: -1px;
+    border-radius: 50%;
+    border: 3px solid transparent;
+    border-top-color: var(--blue);
+    display: none;
+    animation: spin 1s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* -- sequential commissioning screen -- */
+  #seqScreen {
+    display: none; width: 100%; flex: 1; min-height: 0;
+    flex-direction: column; align-items: center;
+    overflow-y: auto;
+  }
+  .tilesRow { display: flex; width: 100%; gap: 8px; margin-top: 6px; }
+  .tile {
+    flex: 1;
+    border: 1px solid var(--grey-border);
+    border-radius: 10px;
+    padding: 8px 4px;
+    text-align: center;
+  }
+  .tile .label { font-size: 12px; letter-spacing: 1px; color: var(--grey-text); text-transform: uppercase; }
+  .tile .value { font-size: 21px; font-weight: 700; margin-top: 2px; }
+  #centerTile { display: flex; align-items: center; justify-content: center; }
+  #centerIconWrap {
+    width: 54px; height: 54px;
+    border-radius: 50%;
+    border: 1px solid var(--grey-border);
+    display: flex; align-items: center; justify-content: center;
+  }
+  #centerIconWrap svg { width: 24px; height: 24px; color: var(--grey-text); }
+  #centerIconWrap.success { border-color: var(--green); background: var(--green); }
+  #centerIconWrap.success svg { color: #fff; }
+
+  #statusLine { margin-top: 10px; font-size: 16px; text-align: center; min-height: 18px; }
+  #statusLine.blue { color: var(--blue); font-weight: 600; }
+  #statusLine.plain { color: #4a4f59; }
+  #statusBanner {
+    margin-top: 10px;
+    width: 100%;
+    background: #e8f6ee;
+    color: var(--green);
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-size: 16px;
+    text-align: center;
+    display: none;
+  }
+
+  #modeRow {
+    margin-top: 10px;
+    display: flex;
+    width: 100%;
+    border: 1px solid var(--grey-border);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  #modeRow button {
+    flex: 1;
+    border: none;
+    background: #fff;
+    padding: 9px 0;
+    font-size: 14px;
+    color: #4a4f59;
+    cursor: pointer;
+  }
+  #modeRow button.active { background: #eef2fb; color: var(--blue); font-weight: 600; }
+
+  #targetBlock {
+    margin-top: auto;
+    width: 100%;
+    text-align: center;
+    padding-top: 14px;
+  }
+  #targetLabel { font-size: 12px; letter-spacing: 1px; color: var(--grey-text); text-transform: uppercase; }
+  #targetValue { font-size: 32px; font-weight: 700; margin-top: 2px; }
+  #targetValue.editable {
+    cursor: pointer; color: var(--blue);
+    border-bottom: 2px dotted var(--blue);
+    display: inline-block;
+  }
+  #targetSub { font-size: 13px; color: var(--grey-text); margin-top: 2px; }
+
+  /* ---- Address-entry modal (same interaction as mobile3's "change addr"
+     keypad, restyled for this app's light theme) ---- */
+  #addrModalOverlay {
+    display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.55);
+    align-items: flex-end; justify-content: center; z-index: 1000;
+    padding: 16px; padding-bottom: 28px;
+  }
+  #addrModalOverlay.open { display: flex; }
+  #addrModalCard {
+    background: #fff; border: 1px solid var(--grey-border); border-radius: 14px;
+    padding: 14px; width: 100%; max-width: 280px;
+  }
+  #addrModalLabel { font-size: 16px; color: var(--grey-text); margin-bottom: 6px; }
+  #addrModalInput {
+    width: 100%; font-size: 24px; font-weight: 700; text-align: center; padding: 8px;
+    border-radius: 8px; border: 1px solid var(--grey-border); background: var(--grey-bg);
+    color: #1a1d24; margin-bottom: 8px; font-family: inherit;
+  }
+  #addrModalKeypad {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px;
+  }
+  #addrModalKeypad button {
+    font-size: 19px; font-weight: 600; padding: 10px 0; border-radius: 8px;
+    border: 1px solid var(--grey-border); background: #fff; color: #1a1d24;
+  }
+  #addrModalKeypad button:active { background: var(--grey-bg); }
+  #addrModalButtons { display: flex; gap: 10px; }
+  #addrModalButtons button {
+    flex: 1 1 auto; padding: 10px 14px; font-size: 17px; border-radius: 8px;
+    border: 1px solid var(--grey-border); background: #fff; color: #1a1d24;
+  }
+  #addrModalButtons button.primary { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 600; }
+
+  /* ---- Firmware update available — bottom-sheet modal, same overlay
+     positioning as the address-entry modal above (dimmed background,
+     card anchored to the bottom), own styling to match Script F's mockup. ---- */
+  #otaAvailableOverlay {
+    display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.55);
+    align-items: flex-end; justify-content: center; z-index: 1000;
+    padding: 16px; padding-bottom: 28px;
+  }
+  #otaAvailableOverlay.open { display: flex; }
+  #otaAvailableCard {
+    position: relative;
+    background: #fff; border-radius: 18px;
+    padding: 22px 20px 20px; width: 100%; max-width: 400px;
+    text-align: center;
+  }
+  #otaAvailableHandle {
+    width: 40px; height: 4px; border-radius: 2px; background: var(--grey-border);
+    margin: 0 auto 14px;
+  }
+  #otaAvailableCloseBtn {
+    position: absolute; top: 12px; right: 14px;
+    border: none; background: none; font-size: 22px; line-height: 1;
+    color: var(--grey-text); cursor: pointer; padding: 4px;
+  }
+  #otaAvailableIcon {
+    width: 52px; height: 52px; border-radius: 50%;
+    background: #eef2fb; color: var(--blue);
+    display: flex; align-items: center; justify-content: center;
+    margin: 0 auto 14px;
+  }
+  #otaAvailableIcon svg { width: 26px; height: 26px; }
+  #otaAvailableTitle { font-size: 19px; font-weight: 700; margin-bottom: 8px; }
+  #otaAvailableSub { font-size: 14px; color: var(--grey-text); line-height: 1.4; margin-bottom: 18px; }
+  #otaVersionRow {
+    display: flex; align-items: center; justify-content: center; gap: 14px;
+    margin-bottom: 18px;
+  }
+  .otaVersionLabel { font-size: 11px; letter-spacing: 1px; color: var(--grey-text); text-transform: uppercase; margin-bottom: 2px; }
+  .otaVersionLabel.new { color: var(--blue); }
+  .otaVersionNum { font-size: 24px; font-weight: 700; }
+  .otaVersionNum.new { color: var(--blue); }
+  #otaVersionArrow { font-size: 20px; color: var(--grey-text); }
+  #otaAvailableHint { font-size: 12px; color: var(--grey-text); margin-bottom: 18px; }
+  #otaAvailableError {
+    display: none; font-size: 13px; color: var(--red); background: #fdecea;
+    border-radius: 8px; padding: 9px 10px; margin-bottom: 14px; text-align: left;
+  }
+  #otaAvailableButtons { display: flex; gap: 10px; }
+  #otaAvailableButtons button {
+    flex: 1 1 auto; padding: 13px 0; font-size: 16px; font-weight: 600; border-radius: 10px;
+    border: 1px solid var(--grey-border); background: #fff; color: #1a1d24; cursor: pointer;
+  }
+  #otaAvailableButtons button.primary { background: #fff; border-color: var(--blue); color: #1a1d24; }
+
+  #programBtn {
+    margin-top: 10px;
+    width: 100%;
+    border: 1px solid var(--blue);
+    border-radius: 10px;
+    padding: 12px 0;
+    font-size: 18px;
+    font-weight: 600;
+    color: #1a1d24;
+    background: #fff;
+    cursor: pointer;
+    box-shadow: 0 3px 8px rgba(47,95,217,0.28), 0 1px 3px rgba(47,95,217,0.18);
+    transition: box-shadow 0.12s, transform 0.08s;
+  }
+  #programBtn:active {
+    box-shadow: 0 1px 2px rgba(47,95,217,0.18);
+    transform: translateY(1px);
+  }
+  #programBtn:disabled {
+    background: #fff; border: 1px solid var(--grey-border); color: #9aa1ad;
+    box-shadow: none; cursor: default;
+  }
+  #programBtn .spinner {
+    display: inline-block;
+    width: 15px; height: 15px;
+    border: 2px solid rgba(47,95,217,0.25);
+    border-top-color: var(--blue);
+    border-radius: 50%;
+    margin-right: 8px;
+    vertical-align: -3px;
+    animation: spin 0.7s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #programSub { font-size: 13px; color: var(--grey-text); margin-top: 4px; text-align: center; }
+
+  #additionalDeviceInfo {
+    display: none;
+    margin-top: 16px;
+    padding-top: 12px;
+    border-top: 1px solid var(--grey-border);
+    font-size: 16px;
+    color: var(--grey-text);
+  }
+  #additionalDeviceInfo.open { display: block; }
+  #additionalDeviceInfo > div { margin-top: 4px; }
+  #additionalDeviceInfo > div:first-child { margin-top: 0; }
+  #additionalDeviceInfo span { font-weight: 700; color: #1a1d24; }
+  #additionalDeviceInfoIconRow {
+    display: flex; align-items: center; justify-content: center;
+    gap: 10px; margin-bottom: 8px;
+  }
+  #additionalDeviceInfoIconRow svg.devIcon { color: #4a4f59; }
+  #additionalDeviceInfoTypeLabel { font-size: 16px; }
+
+  /* -- Loop test: scanning screen -- */
+  #loopScanScreen {
+    display: none; flex: 1; width: 100%; min-height: 0;
+    flex-direction: column; align-items: center; justify-content: center;
+    gap: 14px;
+  }
+  /* A radial progress ring (like a barograph gauge): a thin static outer
+     circle, a thicker track+progress ring just inside it (the progress arc
+     fills clockwise from 1 to 127, ending as a full solid blue ring), and a
+     filled inner disc with the address, all concentric in one SVG. */
+  #loopScanCircle {
+    width: 220px; height: 220px;
+    position: relative;
+  }
+  #loopScanRingSvg {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    transform: rotate(-90deg); /* so progress starts at 12 o'clock */
+  }
+  #loopScanOuterRing { fill: none; stroke: var(--grey-border); stroke-width: 1; }
+  #loopScanTrackRing { fill: none; stroke: var(--grey-border); stroke-width: 8; }
+  #loopScanProgressRing {
+    fill: none; stroke: var(--blue); stroke-width: 8; stroke-linecap: round;
+  }
+  #loopScanInner {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    width: 168px; height: 168px;
+    border-radius: 50%;
+    background: #eef2fb;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    gap: 4px;
+  }
+  #loopScanAddr { font-size: 44px; font-weight: 700; color: var(--blue); }
+  #loopScanLabel { font-size: 13px; letter-spacing: 1px; color: var(--blue); text-transform: uppercase; font-weight: 600; }
+  #loopScanSub { font-size: 15px; color: var(--grey-text); text-align: center; }
+  #loopCancelBtn {
+    margin-top: 6px; padding: 10px 22px; font-size: 15px;
+    border: 1px solid var(--blue); border-radius: 8px;
+    background: #fff; color: #4a4f59; cursor: pointer;
+    box-shadow: 0 3px 8px rgba(47,95,217,0.28), 0 1px 3px rgba(47,95,217,0.18);
+    transition: box-shadow 0.12s, transform 0.08s;
+  }
+  #loopCancelBtn:active {
+    box-shadow: 0 1px 2px rgba(47,95,217,0.18);
+    transform: translateY(1px);
+  }
+
+  /* -- Loop test: results screen -- */
+  #loopResultsScreen {
+    display: none; flex: 1; width: 100%; min-height: 0;
+    flex-direction: column; align-items: stretch;
+    overflow-y: auto;
+    /* Extra right padding keeps the scrollbar this container's own
+       overflow-y: auto draws clear of the right-aligned numbers (tile
+       values, category counts) instead of overlapping them. */
+    padding: 10px 14px 14px 0;
+  }
+  #loopResultsTitle { font-size: 22px; font-weight: 700; margin-bottom: 4px; }
+  #loopSlcStatusLine { font-size: 14px; color: var(--grey-text); margin-bottom: 10px; }
+  #loopSlcStatusVal { font-weight: 700; color: #1a1d24; }
+
+  /* Duplicate addresses: warning banner + a grid of square cards, one per
+     colliding address — shown instead of the green "Loop functional"
+     banner whenever at least one was found. */
+  #loopDupSection { display: none; }
+  #loopDupSubtitle { font-size: 13px; color: var(--grey-text); margin-bottom: 8px; }
+  #loopDupBanner {
+    display: flex; align-items: center; gap: 8px;
+    background: #fdecea; color: var(--red);
+    border-radius: 8px; padding: 9px 10px;
+    font-size: 14px; font-weight: 600;
+    margin-bottom: 10px;
+  }
+  #loopDupBanner svg { width: 18px; height: 18px; flex-shrink: 0; }
+  #loopDupGrid {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+    margin-bottom: 16px;
+  }
+  .loopDupCard {
+    border: 1px solid #f3b4ac; background: #fdecea; border-radius: 10px;
+    padding: 10px 2px; text-align: center; color: var(--red); cursor: pointer;
+    transition: background 0.15s, border-color 0.15s, color 0.15s;
+  }
+  .loopDupCard .addr { font-size: 22px; font-weight: 700; }
+  .loopDupCard .sub { font-size: 11px; margin-top: 2px; }
+  /* Tapped once: LED is on — a solid fill makes that obvious at a glance. */
+  .loopDupCard.ledOn {
+    background: var(--red); border-color: var(--red); color: #fff;
+  }
+
+  #loopOkBanner {
+    display: flex; align-items: center; gap: 10px;
+    background: #e8f6ee; color: var(--green);
+    border-radius: 8px; padding: 10px 12px;
+    margin-bottom: 14px;
+  }
+  #loopOkBanner svg { width: 22px; height: 22px; flex-shrink: 0; }
+  #loopOkTitle { font-weight: 700; font-size: 15px; }
+  #loopOkSub { font-size: 13px; margin-top: 1px; }
+
+  #loopCategoryLabel {
+    font-size: 12px; letter-spacing: 1px; color: var(--grey-text);
+    text-transform: uppercase; margin: 14px 0 2px;
+  }
+  #loopResultsList { width: 100%; }
+  .loopResultRow {
+    display: flex; justify-content: space-between;
+    padding: 9px 2px; border-bottom: 1px solid var(--grey-border);
+    font-size: 16px;
+  }
+  .loopResultRow .count { font-weight: 700; }
+  #loopRescanBtn, #loopViewAllBtn, #loopRunAllBtn, #loopReportBtn,
+  #deviceListBackBtn, #runAllBackBtn {
+    width: 100%; margin-top: 10px; border-radius: 10px;
+    padding: 12px 0; font-size: 17px; font-weight: 600; cursor: pointer;
+    box-shadow: 0 3px 8px rgba(47,95,217,0.28), 0 1px 3px rgba(47,95,217,0.18);
+    transition: box-shadow 0.12s, transform 0.08s;
+  }
+  #loopRescanBtn:active, #loopViewAllBtn:active, #loopRunAllBtn:active, #loopReportBtn:active,
+  #deviceListBackBtn:active, #runAllBackBtn:active {
+    box-shadow: 0 1px 2px rgba(47,95,217,0.18);
+    transform: translateY(1px);
+  }
+  #loopRescanBtn { background: #fff; border: 1px solid var(--blue); color: #1a1d24; }
+  #loopViewAllBtn { background: #fff; border: 1px solid var(--blue); color: #1a1d24; }
+  #loopRunAllBtn { background: #fff; border: 1px solid var(--blue); color: #1a1d24; }
+  #loopReportBtn { background: #fff; border: 1px solid var(--blue); color: #1a1d24; margin-bottom: 10px; }
+
+  /* -- Loop test: Loop Summary Report preview — a card styled to read like
+     the PDF it shares/downloads, same card/row conventions reused for every
+     label/value pair. -- */
+  #reportPreviewScreen {
+    display: none; flex: 1; width: 100%; min-height: 0;
+    flex-direction: column; overflow-y: auto; padding: 10px 14px 14px;
+  }
+  #reportPreviewTitleRow {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 10px;
+  }
+  #reportPreviewTitle { font-size: 22px; font-weight: 700; }
+  #reportPreviewBadge {
+    font-size: 11px; font-weight: 700; letter-spacing: 1px;
+    color: var(--grey-text); background: var(--grey-bg);
+    border: 1px solid var(--grey-border); border-radius: 5px;
+    padding: 2px 8px;
+  }
+  #reportCard {
+    background: #fff; border: 1px solid var(--grey-border); border-radius: 12px;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.08);
+    padding: 16px 16px 14px;
+    margin-bottom: 14px;
+  }
+  #reportCardHeader { display: flex; align-items: flex-start; justify-content: space-between; }
+  #reportCardLogo {
+    border: 2px solid #c0392b; border-radius: 5px; padding: 2px 10px;
+    font-weight: 800; letter-spacing: 1.5px; color: #c0392b; font-size: 15px;
+  }
+  #reportCardHeaderRight { text-align: right; }
+  #reportCardHeaderTitle { font-size: 12px; font-weight: 700; }
+  #reportCardHeaderSub { font-size: 11px; color: var(--grey-text); }
+  #reportCardDivider { height: 2px; background: #c0392b; margin: 10px 0 12px; }
+  #reportCardHeading { font-size: 17px; font-weight: 700; margin-bottom: 8px; }
+  .reportRow {
+    display: flex; justify-content: space-between;
+    padding: 7px 0; border-bottom: 1px solid var(--grey-border);
+    font-size: 14px;
+  }
+  .reportRow span:first-child { color: var(--grey-text); }
+  .reportRow span:last-child { font-weight: 600; }
+  .reportInput {
+    border: none; background: transparent; outline: none;
+    font: inherit; font-weight: 600; color: #1a1d24;
+    text-align: right; flex: 1 1 auto; min-width: 0; padding: 0;
+  }
+  .reportInput::placeholder { color: var(--grey-border); font-weight: 400; }
+  #reportStatusBanner {
+    display: flex; align-items: center; gap: 8px;
+    background: #e8f6ee; color: var(--green);
+    border-radius: 8px; padding: 9px 10px;
+    font-size: 13px; font-weight: 600;
+    margin: 10px 0;
+  }
+  #reportStatusBanner.warn { background: #fdecea; color: var(--red); }
+  #reportStatusBanner svg { width: 18px; height: 18px; flex-shrink: 0; }
+  #reportCategoryList { width: 100%; }
+  #reportFooterNote {
+    text-align: center; font-size: 11px; color: var(--grey-text);
+    margin-top: 14px;
+  }
+  #shareReportBtn {
+    width: 100%; border-radius: 10px;
+    padding: 12px 0; font-size: 17px; font-weight: 600; cursor: pointer;
+    background: #fff; border: 1px solid var(--blue); color: #1a1d24;
+    box-shadow: 0 3px 8px rgba(47,95,217,0.28), 0 1px 3px rgba(47,95,217,0.18);
+    transition: box-shadow 0.12s, transform 0.08s;
+  }
+  #shareReportBtn:active {
+    box-shadow: 0 1px 2px rgba(47,95,217,0.18);
+    transform: translateY(1px);
+  }
+
+  /* -- Loop test: device list screen (per-address, with icon) — same
+     dark-badge icon style and row layout as
+     ble_manual_test_mobile3.html's own device list. -- */
+  #deviceListScreen {
+    display: none; flex: 1; width: 100%; min-height: 0;
+    flex-direction: column; overflow-y: auto; padding: 10px 14px 14px 0;
+  }
+  #deviceListTitle { font-size: 22px; font-weight: 700; margin-bottom: 6px; }
+  #deviceListSubtitle { font-size: 13px; color: var(--grey-text); margin-bottom: 8px; }
+  #deviceListSummary { font-size: 14px; color: var(--grey-text); margin-bottom: 8px; }
+  .deviceListLine {
+    padding: 10px 0; border-bottom: 1px solid var(--grey-border);
+    font-size: 16px; display: flex; align-items: center; gap: 12px;
+  }
+  .deviceListLine .devAddr { font-weight: 600; flex: 0 0 auto; }
+  .deviceListLine .devType { color: var(--grey-text); flex: 1 1 auto; text-align: left; }
+  .deviceListLine .devIcon { flex: 0 0 auto; border-radius: 4px; cursor: pointer; }
+  #deviceListBackBtn {
+    margin-bottom: 10px;
+    background: #fff; border: 1px solid var(--blue); color: #1a1d24;
+  }
+
+  /* -- Loop test: Run All Devices — continuous re-poll of every address the
+     last "get all devices" scan found, counting transmit/receive errors,
+     until Stop. Same purpose as ble_manual_test_mobile3.html's "Run All
+     Devices" + Stop/Continue buttons. -- */
+  #runAllScreen {
+    display: none; flex: 1; width: 100%; min-height: 0;
+    flex-direction: column; overflow-y: auto; padding: 10px 14px 14px 0;
+  }
+  #runAllTitle { font-size: 22px; font-weight: 700; margin-bottom: 6px; }
+  #runAllSubtitle { font-size: 13px; color: var(--grey-text); margin-bottom: 10px; }
+
+  /* Same radial progress ring as #loopScanCircle (barograph gauge) — own ids
+     since both screens can exist in the DOM at once, same visual style. */
+  #runAllCircle {
+    width: 220px; height: 220px;
+    position: relative;
+    margin: 4px auto 18px;
+  }
+  #runAllRingSvg {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    transform: rotate(-90deg); /* so progress starts at 12 o'clock */
+  }
+  #runAllOuterRing { fill: none; stroke: var(--grey-border); stroke-width: 1; }
+  #runAllTrackRing { fill: none; stroke: var(--grey-border); stroke-width: 8; }
+  #runAllProgressRing {
+    fill: none; stroke: var(--blue); stroke-width: 8; stroke-linecap: round;
+  }
+  #runAllInner {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    width: 168px; height: 168px;
+    border-radius: 50%;
+    background: #eef2fb;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    gap: 4px;
+  }
+  #runAllAddrBig { font-size: 44px; font-weight: 700; color: var(--blue); }
+  #runAllAddrLabel { font-size: 13px; letter-spacing: 1px; color: var(--blue); text-transform: uppercase; font-weight: 600; }
+
+  #runAllTransmitLine, #runAllRecErrorLine {
+    font-size: 16px; padding: 7px 2px; border-bottom: 1px solid var(--grey-border);
+  }
+  #runAllResultsList { width: 100%; margin-top: 4px; }
+  #runAllStopBtn, #runAllContinueBtn {
+    width: 100%; margin-top: 10px; border-radius: 10px;
+    padding: 12px 0; font-size: 17px; font-weight: 600; cursor: pointer;
+    background: #fff; border: 1px solid var(--blue); color: #1a1d24;
+    box-shadow: 0 3px 8px rgba(47,95,217,0.28), 0 1px 3px rgba(47,95,217,0.18);
+    transition: box-shadow 0.12s, transform 0.08s;
+  }
+  #runAllStopBtn:active, #runAllContinueBtn:active {
+    box-shadow: 0 1px 2px rgba(47,95,217,0.18);
+    transform: translateY(1px);
+  }
+  #runAllBackBtn { background: #fff; border: 1px solid var(--blue); color: #1a1d24; margin-bottom: 10px; }
+
+  /* -- OTA firmware update: F2 "chasing mode" (sending the file + applying)
+     and F3 success screen. Own top-level screens, independent of Loop test. -- */
+  #otaUpdatingScreen {
+    display: none; flex: 1; width: 100%; min-height: 0;
+    flex-direction: column; overflow-y: auto; padding: 14px 14px;
+  }
+  #otaWarnBanner {
+    display: flex; align-items: flex-start; gap: 8px;
+    background: #fff8e1; color: #8a6d1a;
+    border: 1px solid #f4dd8a; border-radius: 10px;
+    padding: 12px; font-size: 13px; line-height: 1.4;
+    margin-bottom: 18px;
+  }
+  #otaWarnBanner svg { width: 20px; height: 20px; flex-shrink: 0; color: #c98a1a; }
+  #otaUpdateCard {
+    background: #fff; border: 1px solid var(--grey-border); border-radius: 12px;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.06);
+    padding: 18px 16px;
+  }
+  #otaUpdateCardLabel {
+    font-size: 11px; letter-spacing: 1px; color: var(--grey-text); text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+  #otaUpdateCardTitle { font-size: 19px; font-weight: 700; margin-bottom: 6px; }
+  #otaUpdateCardVersions { font-size: 14px; color: var(--grey-text); margin-bottom: 16px; }
+  #otaProgressBarTrack {
+    width: 100%; height: 8px; border-radius: 4px; background: var(--grey-bg);
+    overflow: hidden; margin-bottom: 8px;
+  }
+  #otaProgressBarFillEl {
+    height: 100%; width: 0%; background: var(--blue); border-radius: 4px;
+    transition: width 0.15s linear;
+  }
+  #otaProgressMeta {
+    display: flex; justify-content: space-between;
+    font-size: 13px; color: var(--grey-text); font-weight: 600;
+  }
+  #otaProgressStatusVal {
+    font-size: 13px; color: var(--grey-text); margin-top: 10px;
+  }
+
+  #otaDoneScreen {
+    display: none; flex: 1; width: 100%; min-height: 0;
+    flex-direction: column; align-items: center; overflow-y: auto;
+    padding: 40px 24px 14px; text-align: center;
+  }
+  #otaDoneIcon {
+    width: 64px; height: 64px; border-radius: 50%;
+    background: #e8f6ee; color: var(--green);
+    display: flex; align-items: center; justify-content: center;
+    margin-bottom: 18px;
+  }
+  #otaDoneIcon svg { width: 32px; height: 32px; }
+  #otaDoneTitle { font-size: 21px; font-weight: 700; margin-bottom: 8px; }
+  #otaDoneVersions { font-size: 16px; font-weight: 600; color: var(--grey-text); margin-bottom: 14px; }
+  #otaDoneVersions .arrow { color: var(--blue); }
+  #otaDoneSub { font-size: 14px; color: var(--grey-text); line-height: 1.4; max-width: 320px; margin-bottom: auto; }
+  #otaDoneBtn {
+    width: 100%; margin-top: 24px; border-radius: 10px;
+    padding: 13px 0; font-size: 17px; font-weight: 600; cursor: pointer;
+    background: #fff; border: 1px solid var(--blue); color: #1a1d24;
+    box-shadow: 0 3px 8px rgba(47,95,217,0.28), 0 1px 3px rgba(47,95,217,0.18);
+    transition: box-shadow 0.12s, transform 0.08s;
+  }
+  #otaDoneBtn:active {
+    box-shadow: 0 1px 2px rgba(47,95,217,0.18);
+    transform: translateY(1px);
+  }
+
+  /* -- bottom nav -- */
+  nav {
+    display: flex;
+    flex-shrink: 0;
+    border-top: 1px solid var(--grey-border);
+    padding: 6px 0 10px;
+  }
+  nav button {
+    flex: 1;
+    border: none;
+    background: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    font-size: 13px;
+    color: var(--grey-text);
+    cursor: pointer;
+  }
+  nav button svg { width: 20px; height: 20px; }
+  nav button.active { color: var(--blue); }
+
+  #logBox {
+    display: none;
+    flex-shrink: 0;
+    width: 100%;
+    max-height: 90px;
+    overflow-y: auto;
+    font-family: monospace;
+    font-size: 15px;
+    color: var(--grey-text);
+    border-top: 1px dashed var(--grey-border);
+    margin-top: 10px;
+    padding-top: 4px;
+  }
+  #logBox.open { display: block; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <button id="backBtn" title="Back">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
+    </button>
+    <div id="headerCenter">
+      <div id="logoBadge">TELEFIRE</div>
+      <div id="batteryIndicator" title="Battery">
+        <svg viewBox="0 -9 26 23">
+          <rect x="1" y="1" width="21" height="12" rx="2.5" ry="2.5" fill="none" stroke="currentColor" stroke-width="1.5"/>
+          <rect x="23" y="4.5" width="2" height="5" rx="1" fill="currentColor"/>
+          <rect id="batteryFillRect" x="3.5" y="3.5" width="0" height="7" rx="1" fill="currentColor"/>
+          <!-- Taller than the battery body itself, starting well above its
+               top edge and its bottom tip reaching down to the battery's
+               vertical middle — same proportions as the reference (OS
+               tray) battery-charging icon. White outline kept thin so the
+               black fill stays the dominant, clearly-visible shape rather
+               than the outline. -->
+          <path id="batteryBolt" d="M13 2 4 14h6l-1 8 9-12h-6l1-8z"
+                transform="translate(3.25,-9.5) scale(0.75)"
+                fill="#1a1d24" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/>
+        </svg>
+        <span id="batteryPercentText">--</span>
+      </div>
+    </div>
+    <div id="headerIcons">
+      <div class="iconBtn disconnected" id="bleIconBtn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6.5 6.5l11 11L12 23V1l5.5 5.5-11 11"/></svg>
+      </div>
+      <button type="button" class="iconBtn" id="settingsBtn" title="Settings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>
+      </button>
+      <div id="settingsMenu">
+        <button type="button" id="settingsLogToggle" class="settingsMenuItem">
+          <span>Log</span>
+          <span id="settingsLogState">Off</span>
+        </button>
+        <button type="button" id="settingsAdditionalInfoToggle" class="settingsMenuItem">
+          <span>Additional Device Info</span>
+          <span id="settingsAdditionalInfoState">Off</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <div id="doneBadge">
+    <span id="deviceRevisionVal">Prog7000</span>
+  </div>
+
+  <main>
+    <!-- Connect / Scanning -->
+    <div id="connectScreen">
+      <div id="connectCircle">
+        <div id="scanRing"></div>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 10v4M8 6v12M12 3v18M16 6v12M20 10v4"/></svg>
+        <div class="title" id="connectTitle">Connect to device</div>
+        <div class="sub" id="connectSub">לחץ לחיבור</div>
+      </div>
+    </div>
+
+    <!-- Sequential commissioning -->
+    <div id="seqScreen">
+      <div class="tilesRow">
+        <div class="tile">
+          <div class="label">Value</div>
+          <div class="value" id="valueTile">--</div>
+        </div>
+        <div class="tile" id="centerTile">
+          <div id="centerIconWrap">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12h4l2 7 4-14 2 7h8"/></svg>
+          </div>
+        </div>
+        <div class="tile">
+          <div class="label">Current Addr</div>
+          <div class="value" id="addrTile">---</div>
+        </div>
+      </div>
+
+      <div id="statusLine" class="plain">Waiting for device...</div>
+      <div id="statusBanner"></div>
+
+      <div id="modeRow">
+        <button id="modeCustomBtn">Custom selection</button>
+        <button id="modeSeqBtn" class="active">Sequential mode</button>
+      </div>
+
+      <!-- Additional Device Info — purely informational, toggled from the
+           settings menu (person icon). Shown only here (One Device screen,
+           not the loop screens) since Version/Temp come from the "One
+           Device ..." line and H_Curr is the loop's own current reading. -->
+      <div id="additionalDeviceInfo">
+        <div id="additionalDeviceInfoIconRow">
+          <span id="additionalDeviceInfoIcon"></span>
+          <span id="additionalDeviceInfoTypeLabel">—</span>
+        </div>
+        <div id="additionalDeviceInfoLine1">Version: <span id="additionalDeviceInfoVersion">—</span></div>
+        <div id="additionalDeviceInfoLine2">Temperature: <span id="additionalDeviceInfoTemp">—</span></div>
+        <div id="additionalDeviceInfoLine3">H_Curr: <span id="additionalDeviceInfoHCurr">—</span></div>
+      </div>
+
+      <div id="targetBlock">
+        <div id="targetLabel">Target Address</div>
+        <div id="targetValue">001</div>
+        <div id="targetSub">read-only in Sequential</div>
+      </div>
+
+      <button id="programBtn" disabled>Program address</button>
+      <div id="programSub"></div>
+    </div>
+
+    <!-- Loop test: scanning -->
+    <div id="loopScanScreen">
+      <div id="loopScanCircle">
+        <svg id="loopScanRingSvg" viewBox="0 0 220 220">
+          <circle id="loopScanOuterRing" cx="110" cy="110" r="108"/>
+          <circle id="loopScanTrackRing" cx="110" cy="110" r="95"/>
+          <circle id="loopScanProgressRing" cx="110" cy="110" r="95"/>
+        </svg>
+        <div id="loopScanInner">
+          <div id="loopScanLabel">Address</div>
+          <div id="loopScanAddr">000</div>
+        </div>
+      </div>
+      <div id="loopScanSub">Checking addresses 1-127 for devices...</div>
+      <button type="button" id="loopCancelBtn">Cancel</button>
+    </div>
+
+    <!-- Loop test: results -->
+    <div id="loopResultsScreen">
+      <div id="loopResultsTitle">Loop diagnostics</div>
+      <div id="loopSlcStatusLine">SLC status: <span id="loopSlcStatusVal">—</span></div>
+
+      <div id="loopDupSection">
+        <div id="loopDupSubtitle">Tap an address to turn its LED on/off</div>
+        <div id="loopDupBanner">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 9v4M12 17h.01M10.3 3.9L1.8 18a1 1 0 0 0 .9 1.5h18.6a1 1 0 0 0 .9-1.5L13.7 3.9a1 1 0 0 0-1.7 0z"/></svg>
+          <span id="loopDupBannerText">0 duplicate addresses found on the loop</span>
+        </div>
+        <div id="loopDupGrid"></div>
+      </div>
+
+      <div id="loopOkBanner">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M8 12l3 3 5-6"/></svg>
+        <div>
+          <div id="loopOkTitle">Loop functional</div>
+          <div id="loopOkSub">No duplicate addresses found</div>
+        </div>
+      </div>
+
+      <div class="tilesRow">
+        <div class="tile">
+          <div class="label">Total devices</div>
+          <div class="value" id="loopTotalDevicesVal">0</div>
+        </div>
+        <div class="tile">
+          <div class="label">Free addr</div>
+          <div class="value" id="loopFreeAddrVal">0</div>
+        </div>
+      </div>
+
+      <div id="loopCategoryLabel">By category</div>
+      <div id="loopResultsList"></div>
+
+      <button type="button" id="loopRescanBtn">Scan again</button>
+      <button type="button" id="loopViewAllBtn">View All Devices</button>
+      <button type="button" id="loopRunAllBtn">Run All Devices</button>
+      <button type="button" id="loopReportBtn">Generate Loop Summary Report</button>
+    </div>
+
+    <!-- Loop test: Loop Summary Report preview — a snapshot taken when
+         "Generate Loop Summary Report" is tapped, styled to read like the
+         PDF it shares/downloads. -->
+    <div id="reportPreviewScreen">
+      <div id="reportPreviewTitleRow">
+        <div id="reportPreviewTitle">Report preview</div>
+        <div id="reportPreviewBadge">PDF</div>
+      </div>
+      <div id="reportCard">
+        <div id="reportCardHeader">
+          <div id="reportCardLogo">TELEFIRE</div>
+          <div id="reportCardHeaderRight">
+            <div id="reportCardHeaderTitle">Loop Summary Report</div>
+            <div id="reportCardHeaderSub">PROG-7000</div>
+          </div>
+        </div>
+        <div id="reportCardDivider"></div>
+        <div id="reportCardHeading">Loop Summary Report</div>
+        <div class="reportRow"><span>Date &amp; time</span><span id="reportDateTimeVal">—</span></div>
+        <div class="reportRow"><span>Technician</span><input type="text" id="reportTechnicianInput" class="reportInput" placeholder="e.g. L. Smith"></div>
+        <div class="reportRow"><span>Site / line</span><input type="text" id="reportSiteLineInput" class="reportInput" placeholder="e.g. Century Towers · Line 3"></div>
+        <div id="reportStatusBanner">
+          <svg id="reportStatusOkIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M8 12l3 3 5-6"/></svg>
+          <svg id="reportStatusWarnIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display:none"><path d="M12 9v4M12 17h.01M10.3 3.9L1.8 18a1 1 0 0 0 .9 1.5h18.6a1 1 0 0 0 .9-1.5L13.7 3.9a1 1 0 0 0-1.7 0z"/></svg>
+          <span id="reportStatusText">Electrical status: Functional — no shorts</span>
+        </div>
+        <div class="reportRow"><span>Total devices on loop</span><span id="reportTotalDevicesVal">0</span></div>
+        <div id="reportCategoryList"></div>
+        <div class="reportRow"><span>SLC status</span><span id="reportSlcStatusVal">—</span></div>
+        <div class="reportRow"><span>24V OUT status</span><span id="reportV24OutStatusVal">—</span></div>
+        <div id="reportFooterNote">Generated locally by PROG-7000 · Telefire Ltd.</div>
+      </div>
+      <button type="button" id="shareReportBtn">Share report</button>
+    </div>
+
+    <!-- Loop test: every device by address, with its own icon — same
+         artwork/labels as ble_manual_test_mobile3.html's device list. -->
+    <div id="deviceListScreen">
+      <div id="deviceListTitle">All Devices</div>
+      <div id="deviceListSubtitle">Tap a device's icon to turn its LED on/off</div>
+      <div id="deviceListSummary">Requesting…</div>
+      <div id="deviceListRowsEl"></div>
+      <button type="button" id="deviceListBackBtn">Back to summary</button>
+    </div>
+
+    <!-- Loop test: Run All Devices — continuous re-poll of every address the
+         last "get all devices" scan found, counting transmit/receive errors,
+         same purpose as ble_manual_test_mobile3.html's "Run All Devices" +
+         Stop/Continue, until stopped. -->
+    <div id="runAllScreen">
+      <div id="runAllTitle">Run All Devices</div>
+      <div id="runAllSubtitle">Re-polling every found device continuously…</div>
+      <div id="runAllCircle">
+        <svg id="runAllRingSvg" viewBox="0 0 220 220">
+          <circle id="runAllOuterRing" cx="110" cy="110" r="108"/>
+          <circle id="runAllTrackRing" cx="110" cy="110" r="95"/>
+          <circle id="runAllProgressRing" cx="110" cy="110" r="95"/>
+        </svg>
+        <div id="runAllInner">
+          <div id="runAllAddrLabel">Address</div>
+          <div id="runAllAddrBig">000</div>
+        </div>
+      </div>
+      <div id="runAllTransmitLine" style="display:none">Total transmit = —</div>
+      <div id="runAllRecErrorLine" style="display:none">receive error = —</div>
+      <div id="runAllResultsList" style="display:none"></div>
+      <button type="button" id="runAllStopBtn">Stop</button>
+      <button type="button" id="runAllContinueBtn" style="display:none">Continue</button>
+      <button type="button" id="runAllBackBtn">Back to summary</button>
+    </div>
+
+    <!-- OTA firmware update — "chasing mode" (critical process: sending the
+         fetched .bin over FF01, then "apply update") and the success screen
+         shown once the device has rebooted and reconnected on the new
+         version. Independent of Loop test, its own navScreen values. -->
+    <div id="otaUpdatingScreen">
+      <div id="otaWarnBanner">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 9v4M12 17h.01M10.3 3.9L1.8 18a1 1 0 0 0 .9 1.5h18.6a1 1 0 0 0 .9-1.5L13.7 3.9a1 1 0 0 0-1.7 0z"/></svg>
+        <span>Don't press the device button, don't exit the app, and don't take calls until it finishes.</span>
+      </div>
+      <div id="otaUpdateCard">
+        <div id="otaUpdateCardLabel">Chasing mode &middot; Critical process</div>
+        <div id="otaUpdateCardTitle">Updating firmware</div>
+        <div id="otaUpdateCardVersions">version <span id="otaUpdateFromVal">—</span> &rarr; <span id="otaUpdateToVal">—</span></div>
+        <div id="otaProgressBarTrack"><div id="otaProgressBarFillEl"></div></div>
+        <div id="otaProgressMeta">
+          <span id="otaProgressPercentVal"></span>
+          <span id="otaProgressEtaVal"></span>
+        </div>
+        <div id="otaProgressStatusVal"></div>
+      </div>
+    </div>
+
+    <div id="otaDoneScreen">
+      <div id="otaDoneIcon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M8 12l3 3 5-6"/></svg>
+      </div>
+      <div id="otaDoneTitle">Firmware updated</div>
+      <div id="otaDoneVersions"><span id="otaDoneFromVal">—</span> <span class="arrow">&rsaquo;</span> <span id="otaDoneToVal">—</span></div>
+      <div id="otaDoneSub">The device beeped, rebooted and reconnected automatically. It's ready to read and program the latest models.</div>
+      <button type="button" id="otaDoneBtn">Done</button>
+    </div>
+
+    <!-- Log box — a sibling of every screen above (not nested in one),
+         so Show/hide log keeps working no matter which screen is active,
+         Loop test screens included. -->
+    <div id="logBox"></div>
+  </main>
+
+  <nav>
+    <button id="navHomeBtn" class="active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-8 9 8M5 10v10h14V10"/></svg>Home</button>
+    <button id="navLoopBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3a9 9 0 1 1-9 9"/><path d="M12 3v5l4-2.5z"/></svg>Loop test</button>
+    <button id="navProjectsBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7h5l2 2h11v10H3z"/></svg>Projects</button>
+  </nav>
+</div>
+
+<!-- Address-entry modal — same pattern as ble_manual_test_mobile3.html's
+     "change addr" button: a readonly input + our own numeric keypad, so
+     tapping it never summons the OS keyboard. -->
+<div id="addrModalOverlay">
+  <div id="addrModalCard">
+    <div id="addrModalLabel">New address (1-3 digits):</div>
+    <input id="addrModalInput" type="tel" inputmode="numeric" pattern="[0-9]*" maxlength="3" autocomplete="off" readonly>
+    <div id="addrModalKeypad">
+      <button type="button" class="keypadBtn" data-digit="1">1</button>
+      <button type="button" class="keypadBtn" data-digit="2">2</button>
+      <button type="button" class="keypadBtn" data-digit="3">3</button>
+      <button type="button" class="keypadBtn" data-digit="4">4</button>
+      <button type="button" class="keypadBtn" data-digit="5">5</button>
+      <button type="button" class="keypadBtn" data-digit="6">6</button>
+      <button type="button" class="keypadBtn" data-digit="7">7</button>
+      <button type="button" class="keypadBtn" data-digit="8">8</button>
+      <button type="button" class="keypadBtn" data-digit="9">9</button>
+      <button type="button" id="addrModalClear">C</button>
+      <button type="button" class="keypadBtn" data-digit="0">0</button>
+      <button type="button" id="addrModalBackspace">&#9003;</button>
+    </div>
+    <div id="addrModalButtons">
+      <button type="button" id="addrModalCancel">Cancel</button>
+      <button type="button" id="addrModalOk" class="primary">OK</button>
+    </div>
+  </div>
+</div>
+
+<!-- Firmware update available — bottom-sheet modal, same overlay pattern as
+     the address-entry modal above. Shown once per connection, the first
+     time both the device's own reported version and firmware-manifest.json
+     are known and the manifest is newer. -->
+<div id="otaAvailableOverlay">
+  <div id="otaAvailableCard">
+    <div id="otaAvailableHandle"></div>
+    <button type="button" id="otaAvailableCloseBtn" aria-label="Close">&times;</button>
+    <div id="otaAvailableIcon">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 21h16"/></svg>
+    </div>
+    <div id="otaAvailableTitle">Firmware update available</div>
+    <div id="otaAvailableSub">A new version is available for the device. Update now to support the latest device models.</div>
+    <div id="otaVersionRow">
+      <div class="otaVersionCol">
+        <div class="otaVersionLabel">Current</div>
+        <div class="otaVersionNum" id="otaCurrentVersionVal">—</div>
+      </div>
+      <div id="otaVersionArrow">&rsaquo;</div>
+      <div class="otaVersionCol">
+        <div class="otaVersionLabel new">New</div>
+        <div class="otaVersionNum new" id="otaNewVersionVal">—</div>
+      </div>
+    </div>
+    <div id="otaAvailableHint">Keep the device on, stable and nearby. Takes about a minute.</div>
+    <div id="otaAvailableError"></div>
+    <div id="otaAvailableButtons">
+      <button type="button" id="otaLaterBtn">Later</button>
+      <button type="button" id="otaUpdateNowBtn" class="primary">Update now</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ---- BLE constants (same GATT layout as ble_manual_test_mobile3.html) ----
+const DEVICE_NAME_PREFIX = "PROG7000";
+const SERVICE_UUID = "0000fff0-0000-1000-8000-00805f9b34fb";
+const CHAR_UUID    = "0000fff1-0000-1000-8000-00805f9b34fb";
+const KEEPALIVE_TEXT = "Hello prog7000";
+const KEEPALIVE_INTERVAL_MS = 3000;
+
+// ---- Auth (FFF2, ble_auth.c) — ported from ble_manual_test_mobile3.html.
+// Firmware now requires this handshake before it will act on ANY command
+// sent on FFF1 (the auth bypass for BLE_TYPE_ATTR_1 was removed from
+// ble.c); without it every command in this file would be silently dropped.
+const AUTH_CHAR_UUID = "0000fff2-0000-1000-8000-00805f9b34fb";
+// Shared key MUST match ble_auth_shared_key in ble_auth.c exactly.
+const AUTH_SHARED_KEY = new Uint8Array([
+  0x4D, 0x79, 0x53, 0x65, 0x63, 0x72, 0x65, 0x74,
+  0x4B, 0x65, 0x79, 0x31, 0x32, 0x33, 0x34, 0x35,
+  0xA1, 0xB2, 0xC3, 0xD4, 0xE5, 0xF6, 0x07, 0x18,
+  0x29, 0x3A, 0x4B, 0x5C, 0x6D, 0x7E, 0x8F, 0x90
+]);
+const AUTH_CMD_REQ       = 0xA0;
+const AUTH_CMD_CHALLENGE = 0xA1;
+const AUTH_CMD_RESPONSE  = 0xA2;
+const AUTH_CMD_OK        = 0xA3;
+const AUTH_CMD_FAIL      = 0xA4;
+const AUTH_REPLY_TIMEOUT_MS = 5000;
+
+// ---- OTA firmware update (file_rcv.c/.h) — ported from
+// ble_manual_test_mobile3.html's Upgrade screen. FF01/FF00 is its own
+// service/characteristic, separate from FFF0/FFF1/FFF2 above; "apply
+// update" itself is an ordinary FFF1 text command (sendText()), not part
+// of this wire protocol. ----
+const FILE_SERVICE_UUID = "0000ff00-0000-1000-8000-00805f9b34fb";
+const FILE_CHAR_UUID    = "0000ff01-0000-1000-8000-00805f9b34fb";
+const FIRMWARE_MANIFEST_URL = 'firmware-manifest.json';
+// Mirrors the firmware's own refusal (Prog7000_App.c's "apply update"
+// handler also checks this, battery_state==CUT or <30%) but checked here
+// too so the person sees why, instead of a silent DEBUG_MESSAGE only
+// visible on Tera Term.
+const UPGRADE_MIN_BATTERY_PERCENT = 30;
+// Sent once by the device right after BLE connects (Prog7000_App.c:
+// `ble_report_line("...Version %d...", PROG7000_VERSION)`). An integer
+// with an implied decimal point — 14 means "1.4" — same convention the
+// firmware-manifest.json's own "version" field uses.
+const FW_VERSION_RE = /\bVersion\s+(\d+)/;
+
+let device = null, server = null, characteristic = null, authCharacteristic = null, fileCharacteristic = null;
+let writeChain = Promise.resolve();
+let keepaliveTimer = null;
+let wakeLock = null;
+let authNotifyResolve = null, authNotifyTimer = null;
+let fileNotifyResolve = null, fileNotifyTimer = null;
+
+// Device's own reported running version (integer, e.g. 14), and the latest
+// one firmware-manifest.json advertises — both null until known. The
+// "available" modal only shows once per connection (otaPromptShown) and
+// only once both are known and the manifest is actually newer.
+let currentFirmwareVersion = null;
+let otaManifest = null; // {version, file, notes}
+let otaPromptShown = false;
+let otaFromVersion = null; // version captured when an update starts, for the F3 "1.4 -> 2.1" display
+// True from the moment "apply update" is sent until the post-reset
+// reconnect (beginOtaReconnect()) finishes, one way or another — tells
+// onDisconnected() this particular disconnect is the device resetting into
+// its new firmware, not a dropped connection, so it should do nothing
+// (the F3 screen and reconnect are already being driven by their own timer)
+// instead of falling back to the ordinary disconnect handling.
+let otaApplyPending = false;
+// True while leaving the otaUpdating screen would be unsafe or pointless —
+// set the moment "Update now" is tapped, cleared again on any failure
+// (nothing destructive has happened yet: the firmware only stages received
+// bytes in flash sectors 4-7 until "apply update", so an aborted transfer
+// is harmless), and also cleared the moment F3 ("Firmware updated") shows,
+// since from there the app is driving its own screen sequence regardless
+// of what the user does. Governs backBtn/nav guards.
+let otaCriticalInProgress = false;
+let otaDoneTimer = null; // pending "F3 -> Scanning" handoff, so otaDoneBtn can skip the wait
+let connectError = null; // shown on the Connect screen instead of the usual hint, e.g. after a failed OTA reconnect
+
+// ---- App state ----
+// 'connect' -> 'scanning' -> 'waiting' -> 'detected' -> 'writing' -> 'programmed' -> back to 'waiting'/'detected'
+let appState = 'connect';
+let targetAddress = 1;
+let doneCount = 0;
+let writingTarget = null;   // address we last sent "ch addr" for, while appState === 'writing'
+let lastProgrammed = null;  // address just confirmed written, shown while appState === 'programmed'
+let mode = 'custom';        // 'sequential' | 'custom' — custom lets the technician type the target address
+let lastChAddr = null;      // last address actually sent via "ch addr" in Custom mode — next prompt defaults to +1
+// Custom mode: address we just sent via "ch addr" and are waiting to see
+// echoed back before it's safe to resend "get device" (see handleDeviceLine
+// — sending "get device" too early races the pending address change and
+// usually cancels it before the firmware applies it).
+let pendingCustomAddr = null;
+// Custom mode's own cosmetic status for the center icon / Program button:
+// 'idle' (pulse icon, "Program address"), 'writing' (spinner, "Writing..."),
+// 'success' (green check — device confirmed the address). Separate from
+// pendingCustomAddr/appState since, unlike Sequential mode, Custom mode
+// never blocks the button while this is anything but 'idle'.
+let customPhase = 'idle';
+
+// ---- Loop test (scan every address 1-127, show a summary) ----
+// navScreen is independent of appState: it picks which screen is visible
+// under the header, while appState keeps tracking the BLE connection /
+// commissioning state machine underneath exactly as before.
+let navScreen = 'home';       // 'home' | 'loopScan' | 'loopResults'
+let loopScanAddr = 0;         // address shown spinning, 0-127 (client-paced estimate)
+let loopScanTimer = null;
+let loopResults = [];         // [{label, count}] device-category lines from the firmware's summary
+let loopDuplicateAddrs = [];  // addresses the firmware flagged via "Same Address = N"
+let loopTotalFound = null;
+// Per-duplicate-address LED state: undefined = never tapped ("x2 devices"
+// shown), true = LED ON, false = LED OFF — set optimistically on tap, same
+// as the rest of this app never waits for a device's own confirmation.
+let loopLedState = new Map();
+
+// Loop Summary Report preview: a snapshot of the loop data taken the moment
+// "Generate Loop Summary Report" is tapped, so the report stays stable while
+// the user is looking at (or sharing) it even if loop state moves on later.
+let reportSnapshot = null; // {generatedAt, total, free, duplicateCount, categories}
+
+// Technician / site-line: free-text metadata for the report, not tied to
+// any loop scan — kept live (not part of reportSnapshot) and persisted so
+// the technician's name doesn't need retyping on every report.
+let reportTechnician = localStorage.getItem('prog7000_technician') || '';
+let reportSiteLine = localStorage.getItem('prog7000_siteLine') || '';
+
+// All loop-test screens — used wherever "is this one of the loop screens"
+// needs checking (routing incoming lines, showing/hiding the right <div>).
+const LOOP_SCREENS = ['loopScan', 'loopResults', 'deviceList', 'runAll', 'reportPreview'];
+// OTA firmware update screens — independent of Loop test, its own top-level
+// navScreen values (checked in render() the same way LOOP_SCREENS is).
+const OTA_SCREENS = ['otaUpdating', 'otaDone'];
+
+// "Run All Devices" — continuous re-poll of every address the last
+// "get all devices" scan found, counting transmit/receive errors, until
+// Stop (Prog7000_App.c, WORK_STATE_RUN_ALL_DEVICES) — same purpose as
+// ble_manual_test_mobile3.html's "Run All Devices" + Stop/Continue.
+let runAllAddr = null;          // last "One Device Addr=..." address seen
+let runAllTransmit = null;      // last "Total transmit = N" seen
+let runAllRecErrorTotal = null; // last "... receive error = N" seen (running or final)
+let runAllPerAddrErrors = [];   // [{addr, count}] — filled only after Stop
+let runAllStopped = false;      // false while live-polling, true once Stop was tapped
+
+// "View All Devices": one row per address from "view all devices"
+// (Prog7000_App.c, reusing device_type[] the earlier "get all devices" scan
+// already filled in — no rescan needed). [{addr, type}], plus whether the
+// firmware's own "Device List End" has arrived yet (controls the summary
+// line: "Requesting…" vs the final count).
+let deviceListRows = [];
+let deviceListDone = false;
+
+const connectScreen = document.getElementById('connectScreen');
+const seqScreen = document.getElementById('seqScreen');
+const connectCircle = document.getElementById('connectCircle');
+const scanRing = document.getElementById('scanRing');
+const connectTitle = document.getElementById('connectTitle');
+const connectSub = document.getElementById('connectSub');
+const bleIconBtn = document.getElementById('bleIconBtn');
+const settingsBtn = document.getElementById('settingsBtn');
+const settingsMenu = document.getElementById('settingsMenu');
+const settingsLogToggle = document.getElementById('settingsLogToggle');
+const settingsLogStateEl = document.getElementById('settingsLogState');
+const settingsAdditionalInfoToggle = document.getElementById('settingsAdditionalInfoToggle');
+const settingsAdditionalInfoStateEl = document.getElementById('settingsAdditionalInfoState');
+const additionalDeviceInfoEl = document.getElementById('additionalDeviceInfo');
+const additionalDeviceInfoIconEl = document.getElementById('additionalDeviceInfoIcon');
+const additionalDeviceInfoTypeLabelEl = document.getElementById('additionalDeviceInfoTypeLabel');
+const additionalDeviceInfoVersionEl = document.getElementById('additionalDeviceInfoVersion');
+const additionalDeviceInfoTempEl = document.getElementById('additionalDeviceInfoTemp');
+const additionalDeviceInfoHCurrEl = document.getElementById('additionalDeviceInfoHCurr');
+const batteryIndicatorEl = document.getElementById('batteryIndicator');
+const batteryFillRectEl = document.getElementById('batteryFillRect');
+const batteryPercentTextEl = document.getElementById('batteryPercentText');
+const BATTERY_FILL_FULL_WIDTH = 17; // inner rect's width at 100% (see its SVG)
+
+function renderBatteryIndicator() {
+  if (batteryPercent === null) {
+    batteryPercentTextEl.textContent = '--';
+    batteryFillRectEl.setAttribute('width', '0');
+  } else {
+    // The firmware itself never reports 100 — it clamps to 99.9 (Prog7000_App.c,
+    // ble_send_and_debug_print) since a voltage-based estimate is never exact
+    // enough to claim a precise full charge. Math.round() alone would undo
+    // that by turning 99.9 into "100%", so clamp the display to 99 too.
+    const pct = Math.max(0, Math.min(99, batteryPercent));
+    batteryPercentTextEl.textContent = `${Math.round(pct)}%`;
+    batteryFillRectEl.setAttribute('width', String(BATTERY_FILL_FULL_WIDTH * pct / 100));
+  }
+
+  batteryIndicatorEl.classList.remove('low', 'medium', 'full');
+  if (batteryPercent !== null) {
+    if (batteryPercent < 20) {
+      batteryIndicatorEl.classList.add('low');
+    } else if (batteryPercent < 50) {
+      batteryIndicatorEl.classList.add('medium');
+    } else {
+      batteryIndicatorEl.classList.add('full');
+    }
+  }
+
+  // "LOW" still means USB is physically present (just a weak 5V rail) —
+  // show the charging bolt for both OK and LOW, only "Not Connected" hides it.
+  batteryIndicatorEl.classList.toggle('charging', usbStatus === 'OK' || usbStatus === 'LOW');
+}
+const valueTile = document.getElementById('valueTile');
+const addrTile = document.getElementById('addrTile');
+const centerIconWrap = document.getElementById('centerIconWrap');
+const statusLine = document.getElementById('statusLine');
+const statusBanner = document.getElementById('statusBanner');
+const targetValue = document.getElementById('targetValue');
+const targetSub = document.getElementById('targetSub');
+const modeCustomBtn = document.getElementById('modeCustomBtn');
+const modeSeqBtn = document.getElementById('modeSeqBtn');
+const navHomeBtn = document.getElementById('navHomeBtn');
+const navLoopBtn = document.getElementById('navLoopBtn');
+const navProjectsBtn = document.getElementById('navProjectsBtn');
+const loopScanScreen = document.getElementById('loopScanScreen');
+const loopScanAddrEl = document.getElementById('loopScanAddr');
+const loopScanProgressRingEl = document.getElementById('loopScanProgressRing');
+const loopCancelBtn = document.getElementById('loopCancelBtn');
+
+// Radial progress ring (barograph-style): stroke-dasharray is the full
+// circle's circumference, stroke-dashoffset hides the un-filled remainder —
+// shrinking the offset as loopScanAddr climbs from 0 to 127 fills the ring
+// clockwise, ending fully blue once every address has been checked.
+const LOOP_RING_R = 95;
+const LOOP_RING_CIRCUMFERENCE = 2 * Math.PI * LOOP_RING_R;
+loopScanProgressRingEl.style.strokeDasharray = String(LOOP_RING_CIRCUMFERENCE);
+const loopResultsScreen = document.getElementById('loopResultsScreen');
+const loopResultsListEl = document.getElementById('loopResultsList');
+const loopRescanBtn = document.getElementById('loopRescanBtn');
+const loopViewAllBtn = document.getElementById('loopViewAllBtn');
+const loopReportBtn = document.getElementById('loopReportBtn');
+const reportPreviewScreen = document.getElementById('reportPreviewScreen');
+const reportDateTimeVal = document.getElementById('reportDateTimeVal');
+const reportTechnicianInput = document.getElementById('reportTechnicianInput');
+const reportSiteLineInput = document.getElementById('reportSiteLineInput');
+const reportStatusBanner = document.getElementById('reportStatusBanner');
+const reportStatusOkIcon = document.getElementById('reportStatusOkIcon');
+const reportStatusWarnIcon = document.getElementById('reportStatusWarnIcon');
+const reportStatusText = document.getElementById('reportStatusText');
+const reportTotalDevicesVal = document.getElementById('reportTotalDevicesVal');
+const reportCategoryList = document.getElementById('reportCategoryList');
+const reportSlcStatusVal = document.getElementById('reportSlcStatusVal');
+const reportV24OutStatusVal = document.getElementById('reportV24OutStatusVal');
+const shareReportBtn = document.getElementById('shareReportBtn');
+const deviceListScreen = document.getElementById('deviceListScreen');
+const deviceListSummaryEl = document.getElementById('deviceListSummary');
+const deviceListRowsEl = document.getElementById('deviceListRowsEl');
+const deviceListBackBtn = document.getElementById('deviceListBackBtn');
+const loopRunAllBtn = document.getElementById('loopRunAllBtn');
+const runAllScreen = document.getElementById('runAllScreen');
+const runAllAddrBigEl = document.getElementById('runAllAddrBig');
+const runAllProgressRingEl = document.getElementById('runAllProgressRing');
+const runAllTransmitLineEl = document.getElementById('runAllTransmitLine');
+const runAllRecErrorLineEl = document.getElementById('runAllRecErrorLine');
+const runAllResultsListEl = document.getElementById('runAllResultsList');
+const runAllStopBtn = document.getElementById('runAllStopBtn');
+const runAllContinueBtn = document.getElementById('runAllContinueBtn');
+const runAllBackBtn = document.getElementById('runAllBackBtn');
+runAllProgressRingEl.style.strokeDasharray = String(LOOP_RING_CIRCUMFERENCE);
+const loopDupSection = document.getElementById('loopDupSection');
+const loopDupBannerText = document.getElementById('loopDupBannerText');
+const loopDupGrid = document.getElementById('loopDupGrid');
+const loopOkBanner = document.getElementById('loopOkBanner');
+const loopTotalDevicesVal = document.getElementById('loopTotalDevicesVal');
+const loopFreeAddrVal = document.getElementById('loopFreeAddrVal');
+const loopSlcStatusVal = document.getElementById('loopSlcStatusVal');
+
+// OTA firmware update
+const otaAvailableOverlay = document.getElementById('otaAvailableOverlay');
+const otaAvailableCloseBtn = document.getElementById('otaAvailableCloseBtn');
+const otaCurrentVersionVal = document.getElementById('otaCurrentVersionVal');
+const otaNewVersionVal = document.getElementById('otaNewVersionVal');
+const otaAvailableError = document.getElementById('otaAvailableError');
+const otaLaterBtn = document.getElementById('otaLaterBtn');
+const otaUpdateNowBtn = document.getElementById('otaUpdateNowBtn');
+const otaUpdatingScreen = document.getElementById('otaUpdatingScreen');
+const otaUpdateFromVal = document.getElementById('otaUpdateFromVal');
+const otaUpdateToVal = document.getElementById('otaUpdateToVal');
+const otaProgressBarFillEl = document.getElementById('otaProgressBarFillEl');
+const otaProgressPercentVal = document.getElementById('otaProgressPercentVal');
+const otaProgressEtaVal = document.getElementById('otaProgressEtaVal');
+const otaProgressStatusVal = document.getElementById('otaProgressStatusVal');
+const otaDoneScreen = document.getElementById('otaDoneScreen');
+const otaDoneFromVal = document.getElementById('otaDoneFromVal');
+const otaDoneToVal = document.getElementById('otaDoneToVal');
+const otaDoneBtn = document.getElementById('otaDoneBtn');
+
+// MAX_DEVICE_ADDR = 127, same bound as ble_manual_test_mobile3.html's "change addr".
+const MAX_DEVICE_ADDR = 127;
+const programBtn = document.getElementById('programBtn');
+const programSub = document.getElementById('programSub');
+const deviceRevisionVal = document.getElementById('deviceRevisionVal');
+const logBox = document.getElementById('logBox');
+const backBtn = document.getElementById('backBtn');
+
+function pad3(n) {
+  return String(n).padStart(3, '0');
+}
+
+function log(text) {
+  const div = document.createElement('div');
+  div.textContent = text;
+  logBox.appendChild(div);
+  logBox.scrollTop = logBox.scrollHeight;
+}
+
+function render() {
+  const connected = !!characteristic;
+  bleIconBtn.className = 'iconBtn ' + (connected ? 'connected' : 'disconnected');
+  deviceRevisionVal.textContent = 'Prog7000' + (currentFirmwareVersion !== null ? ' · Rev ' + formatFwVersion(currentFirmwareVersion) : '');
+
+  navHomeBtn.classList.toggle('active', navScreen === 'home' || OTA_SCREENS.includes(navScreen));
+  navLoopBtn.classList.toggle('active', LOOP_SCREENS.includes(navScreen));
+  backBtn.title = (navScreen === 'home') ? 'Disconnect / reset' : 'Back';
+  // Hidden (not just inert) during the critical process — a stray tap
+  // shouldn't look like it could do anything here.
+  backBtn.style.visibility = (navScreen === 'otaUpdating' && otaCriticalInProgress) ? 'hidden' : '';
+
+  if (OTA_SCREENS.includes(navScreen)) {
+    connectScreen.style.display = 'none';
+    seqScreen.style.display = 'none';
+    loopScanScreen.style.display = 'none';
+    loopResultsScreen.style.display = 'none';
+    deviceListScreen.style.display = 'none';
+    runAllScreen.style.display = 'none';
+    reportPreviewScreen.style.display = 'none';
+    otaUpdatingScreen.style.display = (navScreen === 'otaUpdating') ? 'flex' : 'none';
+    otaDoneScreen.style.display = (navScreen === 'otaDone') ? 'flex' : 'none';
+    if (navScreen === 'otaDone') {
+      otaDoneFromVal.textContent = formatFwVersion(otaFromVersion);
+      otaDoneToVal.textContent = formatFwVersion(otaManifest ? otaManifest.version : currentFirmwareVersion);
+    }
+    return;
+  }
+  if (LOOP_SCREENS.includes(navScreen)) {
+    connectScreen.style.display = 'none';
+    seqScreen.style.display = 'none';
+    loopScanScreen.style.display = (navScreen === 'loopScan') ? 'flex' : 'none';
+    loopResultsScreen.style.display = (navScreen === 'loopResults') ? 'flex' : 'none';
+    deviceListScreen.style.display = (navScreen === 'deviceList') ? 'flex' : 'none';
+    runAllScreen.style.display = (navScreen === 'runAll') ? 'flex' : 'none';
+    reportPreviewScreen.style.display = (navScreen === 'reportPreview') ? 'flex' : 'none';
+    if (navScreen === 'reportPreview') {
+      populateReportPreview();
+    } else if (navScreen === 'runAll') {
+      runAllAddrBigEl.textContent = pad3(runAllAddr === null ? 0 : runAllAddr);
+      const runAllProgress = Math.max(0, Math.min(1, (runAllAddr === null ? 0 : runAllAddr) / 127));
+      runAllProgressRingEl.style.strokeDashoffset = String(LOOP_RING_CIRCUMFERENCE * (1 - runAllProgress));
+      runAllTransmitLineEl.textContent = (runAllTransmit === null) ? 'Total transmit = —' : `Total transmit = ${runAllTransmit}`;
+      runAllTransmitLineEl.style.display = (runAllTransmit === null) ? 'none' : '';
+      runAllRecErrorLineEl.textContent = (runAllRecErrorTotal === null)
+        ? 'receive error = —'
+        : (runAllStopped ? `Total receive error = ${runAllRecErrorTotal}` : `receive error = ${runAllRecErrorTotal}`);
+      runAllRecErrorLineEl.style.display = (runAllRecErrorTotal === null) ? 'none' : '';
+      runAllResultsListEl.style.display = (runAllStopped && runAllPerAddrErrors.length > 0) ? 'block' : 'none';
+      runAllResultsListEl.innerHTML = '';
+      runAllPerAddrErrors.forEach(e => {
+        const row = document.createElement('div');
+        row.className = 'loopResultRow';
+        const label = document.createElement('span');
+        label.textContent = `Addr ${e.addr}`;
+        const count = document.createElement('span');
+        count.className = 'count';
+        count.style.color = 'var(--red)';
+        count.textContent = `Receive error = ${e.count}`;
+        row.appendChild(label);
+        row.appendChild(count);
+        runAllResultsListEl.appendChild(row);
+      });
+      runAllStopBtn.style.display = runAllStopped ? 'none' : '';
+      runAllContinueBtn.style.display = runAllStopped ? '' : 'none';
+    } else if (navScreen === 'deviceList') {
+      deviceListSummaryEl.textContent = deviceListDone
+        ? (deviceListRows.length > 0 ? `Total: ${deviceListRows.length} device${deviceListRows.length === 1 ? '' : 's'}` : 'No devices found — run "Scan again" first')
+        : 'Requesting…';
+      deviceListRowsEl.innerHTML = '';
+      deviceListRows.forEach(row => {
+        const div = document.createElement('div');
+        div.className = 'deviceListLine';
+        div.dataset.addr = row.addr;
+        const label = DEVICE_TYPE_FULL_LABELS[row.type] || `Type ${row.type}`;
+        // Shares loopLedState with the duplicate-address cards, so an
+        // address's LED state stays consistent across both screens.
+        const ledOn = loopLedState.get(row.addr) === true;
+        const iconMarkup = buildDeviceIconMarkup(row.type, 65, 34, ledOn);
+        div.innerHTML = `<span class="devAddr">Addr ${row.addr}</span><span class="devType">${label}</span>${iconMarkup}`;
+        deviceListRowsEl.appendChild(div);
+      });
+    } else if (navScreen === 'loopScan') {
+      loopScanAddrEl.textContent = pad3(loopScanAddr);
+      const progress = Math.max(0, Math.min(1, loopScanAddr / 127));
+      loopScanProgressRingEl.style.strokeDashoffset = String(LOOP_RING_CIRCUMFERENCE * (1 - progress));
+    } else {
+      const total = (loopTotalFound === null) ? 0 : loopTotalFound;
+      loopTotalDevicesVal.textContent = total;
+      loopFreeAddrVal.textContent = MAX_DEVICE_ADDR - total;
+      loopSlcStatusVal.textContent = slcStatus || '—';
+      loopSlcStatusVal.style.color = (slcStatus && slcStatus !== 'OK') ? 'var(--red)' : '';
+
+      const hasDuplicates = loopDuplicateAddrs.length > 0;
+      loopDupSection.style.display = hasDuplicates ? 'block' : 'none';
+      loopOkBanner.style.display = hasDuplicates ? 'none' : 'flex';
+      if (hasDuplicates) {
+        loopDupBannerText.textContent = loopDuplicateAddrs.length === 1
+          ? '1 duplicate address found on the loop'
+          : `${loopDuplicateAddrs.length} duplicate addresses found on the loop`;
+        loopDupGrid.innerHTML = '';
+        loopDuplicateAddrs.forEach(addr => {
+          const ledState = loopLedState.get(addr); // undefined | true (on) | false (off)
+          const card = document.createElement('div');
+          card.className = 'loopDupCard' + (ledState === true ? ' ledOn' : '');
+          card.dataset.addr = addr;
+          const addrEl = document.createElement('div');
+          addrEl.className = 'addr';
+          addrEl.textContent = pad3(addr);
+          const subEl = document.createElement('div');
+          subEl.className = 'sub';
+          subEl.textContent = (ledState === true) ? 'LED ON'
+            : (ledState === false) ? 'LED OFF'
+            : '×2 devices';
+          card.appendChild(addrEl);
+          card.appendChild(subEl);
+          loopDupGrid.appendChild(card);
+        });
+      }
+
+      loopResultsListEl.innerHTML = '';
+      loopResults.forEach(r => {
+        const row = document.createElement('div');
+        row.className = 'loopResultRow';
+        const label = document.createElement('span');
+        label.textContent = r.label;
+        const count = document.createElement('span');
+        count.className = 'count';
+        count.textContent = r.count;
+        row.appendChild(label);
+        row.appendChild(count);
+        loopResultsListEl.appendChild(row);
+      });
+    }
+    return;
+  }
+  loopScanScreen.style.display = 'none';
+  loopResultsScreen.style.display = 'none';
+  deviceListScreen.style.display = 'none';
+  runAllScreen.style.display = 'none';
+  reportPreviewScreen.style.display = 'none';
+  otaUpdatingScreen.style.display = 'none';
+  otaDoneScreen.style.display = 'none';
+
+  if (appState === 'connect' || appState === 'scanning') {
+    connectScreen.style.display = 'flex';
+    seqScreen.style.display = 'none';
+    scanRing.style.display = (appState === 'scanning') ? 'block' : 'none';
+    connectTitle.textContent = (appState === 'scanning') ? 'Scanning...' : 'Connect to device';
+    connectSub.textContent = (appState === 'scanning') ? 'מחפש מכשיר' : (connectError || 'לחץ לחיבור');
+    return;
+  }
+
+  connectScreen.style.display = 'none';
+  seqScreen.style.display = 'flex';
+
+  valueTile.textContent = (appState === 'waiting') ? '--' : (lastValue === null ? '--' : lastValue);
+  addrTile.textContent = (appState === 'waiting') ? '---' : pad3(lastAddr === null ? 0 : lastAddr);
+
+  const showSuccess = (mode === 'custom') ? (customPhase === 'success') : (appState === 'programmed');
+  centerIconWrap.className = showSuccess ? 'success' : '';
+  centerIconWrap.innerHTML = showSuccess
+    ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M4 12l5 5 11-11"/></svg>'
+    : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12h4l2 7 4-14 2 7h8"/></svg>';
+
+  statusBanner.style.display = 'none';
+  statusLine.style.display = '';
+
+  if (appState === 'waiting') {
+    statusLine.className = 'plain';
+    statusLine.textContent = 'Waiting for device...';
+  } else if (appState === 'detected') {
+    statusLine.className = 'blue';
+    statusLine.textContent = (doneCount === 0)
+      ? `New device detected (address ${lastAddr})`
+      : `New device detected · ready for address ${pad3(targetAddress)}`;
+  } else if (appState === 'writing') {
+    statusLine.className = 'plain';
+    statusLine.textContent = 'Writing address to device...';
+  } else if (appState === 'programmed') {
+    statusLine.style.display = 'none';
+    statusBanner.style.display = 'block';
+    statusBanner.textContent = `Address ${pad3(lastProgrammed)} programmed · LED blinked once`;
+  }
+
+  modeCustomBtn.classList.toggle('active', mode === 'custom');
+  modeSeqBtn.classList.toggle('active', mode === 'sequential');
+
+  targetValue.classList.toggle('editable', appState !== 'writing');
+  targetValue.textContent = pad3(targetAddress);
+  targetSub.textContent = (appState === 'writing') ? 'locked while writing'
+    : (mode === 'custom') ? 'tap to edit · Program sends & advances +1'
+    : 'tap to edit · auto-assigns on connect, advances +1 on removal';
+
+  const isWriting = (mode === 'custom') ? (customPhase === 'writing') : (appState === 'writing');
+  programBtn.innerHTML = isWriting ? '<span class="spinner"></span>Writing...' : 'Program address';
+
+  if (mode === 'custom') {
+    programBtn.disabled = !connected;
+    programSub.textContent = (lastChAddr === null) ? '' : `Last sent: ch addr${lastChAddr}`;
+  } else {
+    // Sequential is fully automatic — a fresh device gets written the
+    // moment it answers (see handleDeviceLine), no tap needed, so this is
+    // just a status indicator now, never actionable.
+    programBtn.disabled = true;
+    programSub.textContent = (appState === 'programmed') ? 'Remove programmed device · insert next' : '';
+  }
+
+  // Only while a device is actually sitting there answering (same presence
+  // check as valueTile/addrTile above) — the moment it stops responding
+  // (appState back to 'waiting'), this goes back to a blank screen instead
+  // of lingering with the last device's stale info.
+  const showDeviceInfoNow = showAdditionalDeviceInfo && appState !== 'waiting';
+  additionalDeviceInfoEl.classList.toggle('open', showDeviceInfoNow);
+  if (showDeviceInfoNow) {
+    if (oneDeviceType === null) {
+      additionalDeviceInfoIconEl.innerHTML = '';
+      additionalDeviceInfoTypeLabelEl.textContent = '—';
+    } else {
+      additionalDeviceInfoIconEl.innerHTML = buildDeviceIconMarkup(oneDeviceType, 65, 34, false);
+      additionalDeviceInfoTypeLabelEl.textContent = DEVICE_TYPE_FULL_LABELS[oneDeviceType] || `Type ${oneDeviceType}`;
+    }
+    additionalDeviceInfoVersionEl.textContent = (oneDeviceVersion === null) ? '—' : oneDeviceVersion;
+    additionalDeviceInfoTempEl.textContent = (oneDeviceTemp === null) ? '—' : oneDeviceTemp;
+    additionalDeviceInfoHCurrEl.textContent = (hCurrentMa === null) ? '—' : `${hCurrentMa.toFixed(2)} mA`;
+  }
+}
+
+let lastValue = null;
+let lastAddr = null;
+
+// ---- Protocol parsing (same wire shapes as ble_manual_test_mobile3.html's
+// "One Device" screen — firmware keeps re-sending this line on its own every
+// ~500ms once "get device" has been sent once, see Prog7000_App.c
+// WORK_STATE_GET_DEVICE_DATA; no firmware change needed for this screen). ----
+const ONE_DEVICE_RE = /One Device Addr=(\d+)\s+Value=(\d+)\s+Version=(\d+)\s+Temp=(\d+)\s+Type=(\d+)/;
+const TR_COM_RE = /tr_com\s*=\s*(\d+)/;
+
+// Battery/USB indicator — fed from the firmware's own periodic (~3.5s)
+// diagnostic lines (ble_send_and_debug_print in Prog7000_App.c), sent
+// regardless of which screen is open, so these are checked on every
+// incoming line in handleNotification() before the loop/device split.
+const VBAT_PERCENT_RE = /Vbat\s*=\s*[\d.]+\s*V\s*\(\s*\d+\s*\)\s*([\d.]+)\s*%/;
+// Same threshold ble_manual_test_mobile3.html already used (no firmware
+// change needed for this line — "5V_USB = ... V" was always being sent;
+// USB_LOW_VOLTAGE = 3.5*USB_VOLT1 in Prog7000_App.c is the firmware's own
+// cutoff between ST_CUT and ST_VOLTAGE_LOW). Works on firmware from before
+// the explicit "USB Status - ..." line below existed.
+const USB_VOLTAGE_RE = /5V_USB\s*=\s*([\d.]+)\s*V/;
+const USB_CONNECTED_THRESHOLD_V = 3.5;
+// The explicit status line is newer (added together with this indicator)
+// and, once the firmware carrying it is flashed, overrides the voltage
+// guess above with the firmware's own OK/LOW distinction.
+const USB_STATUS_RE = /USB Status - (OK|LOW|Not Connected)/;
+// Same ~3.5s dump, straight after the 24V OUT line (Prog7000_App.c's
+// ble_send_and_debug_print()) — "Loop Not Closed(-)" must be tried before
+// the plain "Loop Not Closed" alternative, since it's also a valid prefix
+// match for it.
+const SLC_STATUS_RE = /SLC Status - (CURRENT LIMIT|Loop Not Closed\(-\)|Loop Not Closed|OK)/;
+const V24_OUT_STATUS_RE = /24V OUT Status - (CURRENT LIMIT|OK)/;
+// SLC loop current, same ~3.5s dump, right after the Line_A/Bp/Bm line.
+const H_CURR_RE = /H_Curr=([\d.]+)mA/;
+let batteryPercent = null;
+let usbStatus = null; // 'OK' | 'LOW' | 'Not Connected' | null
+let slcStatus = null; // 'CURRENT LIMIT' | 'Loop Not Closed(-)' | 'Loop Not Closed' | 'OK' | null
+let v24OutStatus = null; // 'CURRENT LIMIT' | 'OK' | null
+let hCurrentMa = null;
+// "Additional Device Info" (Version/Temp/H_Curr) on the One Device screen —
+// off by default, toggled from the settings menu (person icon).
+let showAdditionalDeviceInfo = false;
+let oneDeviceVersion = null;
+let oneDeviceTemp = null;
+let oneDeviceType = null;
+
+// Sequential mode is fully automatic: whenever a fresh, unconfigured device
+// is already sitting there detected, (re-)send "ch addr<target>" right
+// away — called after a new device is first seen, after switching into
+// Sequential mode with a device already present, and after the technician
+// edits Target Address while a device is already present. No-op otherwise.
+// Giving the firmware time to finish its one-shot TYPE/VERSION/TEMPERATURE
+// identification pass (100ms each, Prog7000_App.c WorkStateService) before
+// "ch addr" interrupts it: a "ch addr" arriving mid-pass jumps straight into
+// WORK_STATE_CHANGE_DEVICE_ADDRESS -> WORK_STATE_GET_DEVICE_DATA, which then
+// loops on itself forever — Version/Temperature/Type are never queried again
+// for that device, stuck at whatever WORK_STATE_RECOGNIZE_DEVICE_ADDRESS
+// last reset them to (0). Sequential mode used to send "ch addr" the instant
+// a device was seen, well under that ~300ms, which is why Additional Device
+// Info read all zeros there.
+const SEQUENTIAL_WRITE_DELAY_MS = 400;
+
+function maybeAutoWriteSequential(opts) {
+  // allowProgrammed: also fire while a device is sitting there already
+  // programmed (checkmark shown) — used only by an explicit user edit of
+  // Target Address (the technician correcting an address on purpose).
+  // The reactive call from handleDeviceLine never passes this: it must stay
+  // limited to a freshly detected (not-yet-written) device, or the same
+  // device's periodic repeat notifications while already programmed would
+  // re-trigger the write every ~500ms forever.
+  const allowProgrammed = !!(opts && opts.allowProgrammed);
+  const devicePresent = (appState === 'detected') || (allowProgrammed && appState === 'programmed');
+  if (mode === 'sequential' && devicePresent) {
+    writingTarget = targetAddress;
+    appState = 'writing';
+    render();
+    setTimeout(() => {
+      sendText('ch addr' + writingTarget);
+    }, SEQUENTIAL_WRITE_DELAY_MS);
+  }
+}
+
+function handleDeviceLine(text) {
+  const dm = ONE_DEVICE_RE.exec(text);
+  if (dm) {
+    const addr = parseInt(dm[1], 10);
+    const value = parseInt(dm[2], 10);
+    lastAddr = addr;
+    lastValue = value;
+    oneDeviceVersion = parseInt(dm[3], 10);
+    oneDeviceTemp = parseInt(dm[4], 10);
+    oneDeviceType = parseInt(dm[5], 10);
+
+    if (appState === 'writing') {
+      if (addr === writingTarget) {
+        lastProgrammed = addr;
+        doneCount++;
+        appState = 'programmed';
+      }
+      // else: device hasn't answered at the new address yet — keep waiting.
+    } else {
+      // An unconfigured device at address 0 re-sends this same line every
+      // ~500ms on its own — track whether it was ALREADY detected so the
+      // auto-write below only fires once, on the rising edge of detection
+      // (a genuinely fresh device), never again for every repeat line from
+      // the same device that's still just sitting there (e.g. right after
+      // switching into Sequential mode while it was already detected).
+      const wasAlreadyDetected = (appState === 'detected');
+      if (appState !== 'programmed') {
+        appState = 'detected';
+      }
+      // Custom mode: the device just confirmed the address we last sent —
+      // only now is it safe to resend "get device" (see note by
+      // pendingCustomAddr below; sending it any earlier races the pending
+      // "ch addr" and usually cancels it before the firmware applies it).
+      if (mode === 'custom' && pendingCustomAddr !== null && addr === pendingCustomAddr) {
+        pendingCustomAddr = null;
+        customPhase = 'success';
+        sendText('get device');
+      } else if (!wasAlreadyDetected) {
+        maybeAutoWriteSequential();
+      }
+    }
+    render();
+    return;
+  }
+
+  if (TR_COM_RE.test(text)) {
+    lastAddr = null;
+    lastValue = null;
+    oneDeviceVersion = null;
+    oneDeviceTemp = null;
+    oneDeviceType = null;
+    if (appState === 'programmed') {
+      // The just-programmed device was unclipped — ready for the next one.
+      // Firmware is still polling the address we just assigned (rec_addr),
+      // so it will never notice a newly inserted, unconfigured device on its
+      // own — resend "get device" to restart the probe at address 0.
+      if (mode === 'sequential') {
+        targetAddress++;
+      }
+      sendText('get device');
+    } else if (mode === 'custom') {
+      if (pendingCustomAddr !== null) {
+        // Device disappeared before confirming the new address (unclipped
+        // too fast, or the change silently failed) — re-arm anyway so the
+        // next device isn't missed.
+        pendingCustomAddr = null;
+        sendText('get device');
+      }
+      // Nobody answering any more — whether that's the one just
+      // successfully programmed (now removed) or a write that never
+      // confirmed, the center icon goes back to idle either way.
+      customPhase = 'idle';
+    }
+    if (appState !== 'writing') {
+      appState = 'waiting';
+    }
+    render();
+  }
+}
+
+// ---- Loop test (firmware's own "get all devices" scan, addresses 1-127) ----
+// Sends "get all devices", which makes the firmware poll every address on
+// its own and finish with a "Found %d devices" line followed by one summary
+// line per device category it actually found (see Prog7000_App.c
+// WORK_STATE_GET_ALL_DEVICES / _END). While this runs, incoming lines are
+// routed here instead of handleDeviceLine (see handleNotification) so they
+// never disturb the Sequential/Custom commissioning state underneath.
+const LOOP_FOUND_RE = /^Found (\d+) devices/;
+const LOOP_CATEGORY_RE = /^(.+?)\s{2}(\d+)\s*$/;
+// Sent once per address the firmware flags as a duplicate/same-address
+// collision on the loop (Prog7000_App.c same_addr[], signal-level based) —
+// a different "Label = N" shape than the category lines above, so it needs
+// its own regex or it silently fails to match and the line is just dropped.
+const LOOP_SAME_ADDR_RE = /^Same Address\s*=\s*(\d+)/;
+
+// "view all devices" (Prog7000_App.c) reuses the device_type[] array the
+// earlier "get all devices" scan already filled in, so it needs no rescan —
+// just prints what's already known, one line per populated address:
+//   "Device List Start"
+//   "Device List Addr=5 Type=4"   (one line per populated address)
+//   "Device List End 12"          (12 = total device count)
+const LOOP_DEVICE_LIST_START_RE = /^Device List Start/;
+const LOOP_DEVICE_LIST_LINE_RE = /^Device List Addr=(\d+)\s+Type=(\d+)/;
+const LOOP_DEVICE_LIST_END_RE = /^Device List End\s+(\d+)/;
+
+// "run all devices"/"continue"/"stop" (Prog7000_App.c,
+// WORK_STATE_RUN_ALL_DEVICES/_END) — same wire shapes as
+// ble_manual_test_mobile3.html's own Run All Devices. TRANSMIT_RE matches
+// both the periodic live line ("Total transmit = N   receive error = M")
+// and the final one sent once by Stop ("... Total receive error = M") —
+// "Total " before "receive error" is optional so one regex covers both.
+const TRANSMIT_RE = /Total transmit\s*=\s*(\d+)\s+(?:Total\s+)?receive error\s*=\s*(\d+)/;
+// "Receive error = N   (Addr M)" — one line per address that had at least
+// one failed exchange, sent only once by Stop, right before the TRANSMIT_RE
+// summary line above.
+const RECEIVE_ERROR_ADDR_RE = /Receive error\s*=\s*(\d+)\s*\(Addr\s*(\d+)\)/;
+
+// ---- Device-type icons and labels — ported as-is from
+// ble_manual_test_mobile3.html's own device list / One Device screen (same
+// artwork, same raw-type-code lookup keys). ----
+// Off: white background, blue linework/text — a plain badge. On: a
+// straight color swap, solid blue background with white linework/text, so
+// it's unmistakable at a glance which state a given device is in.
+const ICON_BLUE = 'var(--blue)';
+function iconPalette(ledOn) {
+  return {
+    bg: ledOn ? ICON_BLUE : '#ffffff',
+    fg: ledOn ? '#ffffff' : ICON_BLUE,
+  };
+}
+function iconBackgroundMarkup(bg, width, height) {
+  return `<rect x="0" y="0" width="${width}" height="${height}" rx="4" fill="${bg}"/>`;
+}
+
+// The detector's own outline (housing trapezoid + narrower grille box +
+// arrow tip) never reaches the canvas edges, so a plain rect background
+// left bare blue/white corners sticking out past the artwork. This traces
+// the artwork's own silhouette instead, so the fill stops exactly where the
+// linework does.
+function detectorBackgroundMarkup(bg) {
+  return `<path d="M3,3 L90,3 L90,13.5 L83.2,24 L75,24 L75,35 L73,38 L67,38 L62.5,44 L58,38 L20,38 L18,35 L18,24 L9.8,24 L3,13.5 Z" fill="${bg}"/>`;
+}
+
+function detectorIconMarkup(text, letterSpacing, ledOn) {
+  const p = iconPalette(ledOn);
+  // The outline strokes run exactly on the background silhouette's own
+  // edge, so half of each stroke's width used to fall outside the fill
+  // (onto the page, not the badge) and all but vanished there. These
+  // wider bg-colored passes underneath give the real stroke a solid badge
+  // to sit on all the way around, same as the page's own background.
+  return `${detectorBackgroundMarkup(p.bg)}
+    <path d="M3,3 L90,3 L90,13.5 L83.2,24 L9.8,24 L3,13.5 Z" fill="none" stroke="${p.bg}" stroke-width="7" stroke-linejoin="round"/>
+    <path d="M18,24 L75,24 L75,35 L73,38 L20,38 L18,35 Z" fill="none" stroke="${p.bg}" stroke-width="6" stroke-linejoin="round"/>
+    <path d="M3,3 L90,3 L90,13.5 L83.2,24 L9.8,24 L3,13.5 Z" fill="none" stroke="${p.fg}" stroke-width="2.2"/>
+    <text x="46.5" y="18.5" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="14" letter-spacing="${letterSpacing}" fill="${p.fg}">${text}</text>
+    <path d="M18,24 L75,24 L75,35 L73,38 L20,38 L18,35 Z" fill="none" stroke="${p.fg}" stroke-width="1.8"/>
+    <g fill="${p.fg}">
+      <rect x="21" y="28" width="3" height="7"/><rect x="27" y="28" width="3" height="7"/><rect x="33" y="28" width="3" height="7"/>
+      <rect x="39" y="28" width="3" height="7"/><rect x="45" y="28" width="3" height="7"/><rect x="51" y="28" width="3" height="7"/>
+      <rect x="57" y="28" width="3" height="7"/><rect x="63" y="28" width="3" height="7"/><rect x="69" y="28" width="3" height="7"/>
+    </g>
+    <path d="M58,38 L67,38 L62.5,44 Z" fill="${p.fg}"/>`;
+}
+
+function isolatorIconMarkup(ledOn) {
+  const p = iconPalette(ledOn);
+  return `${iconBackgroundMarkup(p.bg, 84, 48)}
+    <rect x="1.5" y="1.5" width="81" height="45" rx="2" fill="none" stroke="${p.fg}" stroke-width="2.2"/>
+    <text x="42" y="19" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="14" letter-spacing="1" fill="${p.fg}">ISOL</text>
+    <line x1="12" y1="38" x2="27" y2="38" stroke="${p.fg}" stroke-width="2.2" stroke-linecap="round"/>
+    <line x1="54" y1="38" x2="69" y2="38" stroke="${p.fg}" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M27,38 Q42,25 54,38" fill="none" stroke="${p.fg}" stroke-width="2.2" stroke-linecap="round"/>`;
+}
+
+function powerSupplyIconMarkup(ledOn) {
+  const p = iconPalette(ledOn);
+  return `${iconBackgroundMarkup(p.bg, 84, 48)}
+    <rect x="1.5" y="1.5" width="81" height="45" rx="2" fill="none" stroke="${p.fg}" stroke-width="2.2"/>
+    <text x="42" y="20" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="15" fill="${p.fg}">24V</text>
+    <line x1="15" y1="30" x2="69" y2="30" stroke="${p.fg}" stroke-width="2.2" stroke-linecap="round"/>
+    <line x1="15" y1="37" x2="24" y2="37" stroke="${p.fg}" stroke-width="2.2" stroke-linecap="round"/>
+    <line x1="30" y1="37" x2="39" y2="37" stroke="${p.fg}" stroke-width="2.2" stroke-linecap="round"/>
+    <line x1="45" y1="37" x2="54" y2="37" stroke="${p.fg}" stroke-width="2.2" stroke-linecap="round"/>
+    <line x1="60" y1="37" x2="69" y2="37" stroke="${p.fg}" stroke-width="2.2" stroke-linecap="round"/>`;
+}
+
+function scmIconMarkup(ledOn) {
+  const p = iconPalette(ledOn);
+  return `${iconBackgroundMarkup(p.bg, 93, 48)}
+    <rect x="1.5" y="1.5" width="90" height="45" rx="2" fill="none" stroke="${p.fg}" stroke-width="2.2"/>
+    <text x="46.5" y="29" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="17" letter-spacing="1" fill="${p.fg}">SCM</text>`;
+}
+
+function switchIconMarkup(ledOn) {
+  const p = iconPalette(ledOn);
+  return `${iconBackgroundMarkup(p.bg, 84, 48)}
+    <rect x="1.5" y="1.5" width="81" height="45" rx="2" fill="none" stroke="${p.fg}" stroke-width="2.2"/>
+    <line x1="12" y1="39" x2="33" y2="39" stroke="${p.fg}" stroke-width="2.2"/>
+    <line x1="54" y1="39" x2="72" y2="39" stroke="${p.fg}" stroke-width="2.2"/>
+    <path d="M28.5,37.5 L52.5,25.5" fill="none" stroke="${p.fg}" stroke-width="2.2"/>`;
+}
+
+// Border with a gap on one side (only corner stubs there) instead of a
+// continuous rectangle — matches _ControlOut1_AllModes / _IN_ALL_MODES,
+// where the signal arrow pokes through that gap and beyond the frame edge.
+function bracketFrameMarkup(stroke) {
+  return `<path d="M78,3 L3,3 L3,45 L78,45 M78,9 L78,3 M78,45 L78,39" fill="none" stroke="${stroke}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>`;
+}
+
+function controlOutIconMarkup(ledOn) {
+  const p = iconPalette(ledOn);
+  return `${iconBackgroundMarkup(p.bg, 93, 48)}
+    ${bracketFrameMarkup(p.fg)}
+    <text x="36" y="29" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="15" letter-spacing="1" fill="${p.fg}">CTRL</text>
+    <path d="M66,24 L88,24 M81,17 L88,24 L81,31" fill="none" stroke="${p.fg}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`;
+}
+
+function inputModuleIconMarkup(ledOn) {
+  const p = iconPalette(ledOn);
+  return `${iconBackgroundMarkup(p.bg, 93, 48)}
+    ${bracketFrameMarkup(p.fg)}
+    <path d="M88,24 L66,24 M73,17 L66,24 L73,31" fill="none" stroke="${p.fg}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`;
+}
+
+// Renders a 31x16 real-panel bitmap (traced straight from s_device.h) as
+// rounded pixel blocks at 3x scale (93x48 canvas) — byte-for-byte faithful
+// rather than a smoothed reinterpretation (see ble_manual_test_mobile3.html).
+function pixelBlockMarkup(bits, fill) {
+  let out = '';
+  for (let row = 0; row < 16; row++) {
+    for (let col = 0; col < 31; col++) {
+      if (bits[row * 31 + col]) {
+        out += `<rect x="${col * 3}" y="${row * 3}" width="3" height="3" rx="0.6" fill="${fill}"/>`;
+      }
+    }
+  }
+  return out;
+}
+
+// _Exting2 — box + short horn + 3 sound-ray marks, traced exactly.
+const EXTINGUISHER_BITS = [
+  0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,
+  0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,
+  0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,
+  0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,
+  0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,
+  0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,
+  0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,
+  0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,
+  0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,0,0,0,0,0,0,1,1,0,0,0,0,
+  0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,1,0,0,0,0,1,1,0,1,1,0,0,0,0,0,0,
+  0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,1,0,0,1,1,0,1,0,0,0,0,0,0,0,0,0,
+  0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,1,1,1,0,0,0,1,0,1,1,1,1,0,0,0,0,
+  0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,1,0,0,1,1,0,1,0,0,0,0,0,0,0,0,0,
+  0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,0,0,0,0,1,1,0,1,1,0,0,0,0,0,0,
+  0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,0,0,0,0,
+  0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+];
+
+// _ExtingContr2's outer frame + small relay/lock pictogram, traced exactly
+// — with its own "CTRL" text pixels blanked out, a real <text> is drawn
+// there instead (see extingControlIconMarkup below).
+const EXTING_CONTROL_BITS = [
+  1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,
+  1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,
+  1,0,1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,
+  1,0,1,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,
+  1,0,1,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,
+  1,0,1,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,
+  1,0,1,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,
+  1,0,1,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,
+  1,0,0,1,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,
+  1,0,0,0,1,0,1,0,0,0,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,
+  1,0,0,0,1,0,1,0,1,1,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,
+  1,0,0,0,1,0,1,1,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,
+  1,0,0,0,1,0,1,0,1,1,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,
+  1,0,0,0,1,1,1,0,0,0,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,
+  1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,
+  1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,
+];
+
+function extinguisherIconMarkup(ledOn) {
+  const p = iconPalette(ledOn);
+  return `${iconBackgroundMarkup(p.bg, 93, 48)}${pixelBlockMarkup(EXTINGUISHER_BITS, p.fg)}`;
+}
+
+function extingControlIconMarkup(ledOn) {
+  const p = iconPalette(ledOn);
+  return `${iconBackgroundMarkup(p.bg, 93, 48)}
+    ${pixelBlockMarkup(EXTING_CONTROL_BITS, p.fg)}
+    <text x="58" y="19" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="14" letter-spacing="1" fill="${p.fg}">CTRL</text>`;
+}
+
+// Each entry is a function of (ledOn) rather than a precomputed string, so
+// the same type's artwork can be drawn in either its white-badge off state
+// or its solid-blue-badge on state.
+const DEVICE_ICON_MARKUP = {
+  2:  (ledOn) => detectorIconMarkup('t° FIX', 0, ledOn),    // CODE_HEAT
+  4:  (ledOn) => detectorIconMarkup('PHOTO', 0.3, ledOn),   // CODE_PHOTOELECTRIC
+  5:  (ledOn) => inputModuleIconMarkup(ledOn),              // CODE_INPUT_LINE
+  6:  (ledOn) => switchIconMarkup(ledOn),                   // CODE_PUSH_BUTTON
+  7:  (ledOn) => powerSupplyIconMarkup(ledOn),              // CODE_POWER_SUPLAY
+  9:  (ledOn) => detectorIconMarkup('GAS', 0.3, ledOn),     // CODE_GAS1
+  10: (ledOn) => detectorIconMarkup('GAS', 0.3, ledOn),     // CODE_GAS2
+  11: (ledOn) => detectorIconMarkup('GAS', 0.3, ledOn),     // CODE_GAS3
+  12: (ledOn) => detectorIconMarkup('GAS', 0.3, ledOn),     // CODE_GAS4
+  15: (ledOn) => isolatorIconMarkup(ledOn),                 // CODE_ISOLATOR
+  16: (ledOn) => detectorIconMarkup('CO+t°', 0, ledOn),     // CODE_CO_HEAT_A
+  19: (ledOn) => detectorIconMarkup('P+t°', 0.3, ledOn),    // CODE_PHOTO_HEAT_A
+  20: (ledOn) => detectorIconMarkup('P+t°', 0.3, ledOn),    // CODE_PHOTO_HEAT_B
+  21: (ledOn) => detectorIconMarkup('P+t°', 0.3, ledOn),    // CODE_PHOTO_HEAT_C
+  31: (ledOn) => extingControlIconMarkup(ledOn),            // CODE_EXTING_CONTROL
+  32: (ledOn) => scmIconMarkup(ledOn),                      // CODE_SMOKE_CONTROL_MODULE
+  84: (ledOn) => extinguisherIconMarkup(ledOn),             // CODE_EXTINGUISHER_SP
+  85: (ledOn) => controlOutIconMarkup(ledOn),               // CODE_SOUNDER
+};
+
+// Raw device-type byte -> label, mirrors the full classification switch in
+// Prog7000_App.c (~line 2135) — same codes as DEVICE_ICON_MARKUP above, but
+// covering every case (that map only needs the ones with real icon artwork).
+const DEVICE_TYPE_FULL_LABELS = {
+  2:  'Heat Detector',
+  4:  'Photo Detector',
+  5:  'Input Module',
+  6:  'Switch',
+  7:  'Power Supply',
+  9:  'Gas Detector',
+  10: 'Gas Detector',
+  11: 'Gas Detector',
+  12: 'Gas Detector',
+  15: 'Isolator',
+  16: 'CO & Heat Detector',
+  19: 'Photo & Heat Detector',
+  20: 'Photo & Heat Detector',
+  21: 'Photo & Heat Detector',
+  31: 'Exting. Control',
+  32: 'SCM',
+  84: 'Extinguisher',
+  85: 'Output Module',
+};
+
+// Wraps whatever DEVICE_ICON_MARKUP[type] draws in a sized <svg> — any
+// type with no artwork yet gets no icon at all (never a wrong guess).
+function buildDeviceIconMarkup(type, width, height, ledOn) {
+  const factory = DEVICE_ICON_MARKUP[type];
+  if (!factory) return '';
+  return `<svg class="devIcon" viewBox="0 0 93 48" width="${width}" height="${height}">${factory(ledOn)}</svg>`;
+}
+
+function startLoopTest() {
+  if (!characteristic) return;
+  navScreen = 'loopScan';
+  loopScanAddr = 0;
+  loopResults = [];
+  loopDuplicateAddrs = [];
+  loopLedState.clear();
+  loopTotalFound = null;
+  render();
+  clearInterval(loopScanTimer);
+  // Purely a cosmetic pace estimate (firmware allots ~50ms per address) —
+  // a real "One Device Addr=X ..." line below snaps this to X whenever one
+  // arrives, and completion is always driven by the real "Found" line, not
+  // by this timer reaching 127.
+  loopScanTimer = setInterval(() => {
+    if (loopScanAddr < 127) {
+      loopScanAddr++;
+      render();
+    }
+  }, 50);
+  sendText('get all devices');
+}
+
+// "View All Devices" — no rescan needed, the firmware already has
+// device_type[] from the "get all devices" scan this results screen came
+// from; "view all devices" just prints it back out address by address.
+function openDeviceList() {
+  if (!characteristic) return;
+  navScreen = 'deviceList';
+  deviceListRows = [];
+  deviceListDone = false;
+  render();
+  sendText('view all devices');
+}
+
+// "Run All Devices" — reuses the device_type[] the last "get all devices"
+// scan already filled in (same as "view all devices"), but instead of
+// printing it once, the firmware re-polls every known address in a loop,
+// forever, counting transmit/receive errors, until "stop" is sent.
+function startRunAllDevices() {
+  if (!characteristic) return;
+  navScreen = 'runAll';
+  runAllAddr = null;
+  runAllTransmit = null;
+  runAllRecErrorTotal = null;
+  runAllPerAddrErrors = [];
+  runAllStopped = false;
+  render();
+  sendText('run all devices');
+}
+
+function exitLoopTest() {
+  clearInterval(loopScanTimer);
+  loopScanTimer = null;
+  navScreen = 'home';
+  render();
+  // Resume the normal one-device commissioning flow underneath, same as a
+  // fresh connect — the firmware's scan left it idle, not probing address 0.
+  if (characteristic) {
+    sendText('get device');
+  }
+}
+
+function handleLoopTestLine(text) {
+  const trimmed = text.trim();
+
+  const foundMatch = LOOP_FOUND_RE.exec(trimmed);
+  if (foundMatch) {
+    clearInterval(loopScanTimer);
+    loopScanTimer = null;
+    loopTotalFound = parseInt(foundMatch[1], 10);
+    loopResults = [];
+    loopDuplicateAddrs = [];
+    loopLedState.clear();
+    navScreen = 'loopResults';
+    render();
+    return;
+  }
+
+  if (navScreen === 'loopResults') {
+    const sameAddrMatch = LOOP_SAME_ADDR_RE.exec(trimmed);
+    if (sameAddrMatch) {
+      loopDuplicateAddrs.push(parseInt(sameAddrMatch[1], 10));
+      render();
+      return;
+    }
+    const categoryMatch = LOOP_CATEGORY_RE.exec(trimmed);
+    if (categoryMatch) {
+      loopResults.push({ label: categoryMatch[1], count: parseInt(categoryMatch[2], 10) });
+      render();
+    }
+    return;
+  }
+
+  if (navScreen === 'runAll') {
+    const remAddr = RECEIVE_ERROR_ADDR_RE.exec(trimmed);
+    if (remAddr) {
+      runAllPerAddrErrors.push({ count: parseInt(remAddr[1], 10), addr: parseInt(remAddr[2], 10) });
+      render();
+      return;
+    }
+    const trm = TRANSMIT_RE.exec(trimmed);
+    if (trm) {
+      runAllTransmit = parseInt(trm[1], 10);
+      runAllRecErrorTotal = parseInt(trm[2], 10);
+      render();
+      return;
+    }
+    const dm2 = ONE_DEVICE_RE.exec(trimmed);
+    if (dm2) {
+      runAllAddr = parseInt(dm2[1], 10);
+      render();
+    }
+    return;
+  }
+
+  if (navScreen === 'deviceList') {
+    if (LOOP_DEVICE_LIST_START_RE.test(trimmed)) {
+      deviceListRows = [];
+      deviceListDone = false;
+      render();
+      return;
+    }
+    const lineMatch = LOOP_DEVICE_LIST_LINE_RE.exec(trimmed);
+    if (lineMatch) {
+      deviceListRows.push({ addr: parseInt(lineMatch[1], 10), type: parseInt(lineMatch[2], 10) });
+      render();
+      return;
+    }
+    const endMatch = LOOP_DEVICE_LIST_END_RE.exec(trimmed);
+    if (endMatch) {
+      deviceListDone = true;
+      render();
+    }
+    return;
+  }
+
+  // Still scanning (navScreen === 'loopScan'): snap the displayed address to
+  // a real device the moment one answers, instead of relying only on the
+  // client-side pace estimate.
+  const dm = ONE_DEVICE_RE.exec(trimmed);
+  if (dm) {
+    loopScanAddr = parseInt(dm[1], 10);
+    render();
+  }
+}
+
+// Builds a plain-text snapshot of the current Loop diagnostics screen and
+// has the browser save it as a .txt file — pure client-side, from data
+// already collected on screen, no new protocol involved.
+function buildReportSnapshot() {
+  const total = (loopTotalFound === null) ? 0 : loopTotalFound;
+  return {
+    generatedAt: new Date(),
+    total,
+    free: MAX_DEVICE_ADDR - total,
+    duplicateAddrs: loopDuplicateAddrs.slice(),
+    categories: loopResults.map(r => ({ label: r.label, count: r.count })),
+    slcStatus,
+    v24OutStatus,
+  };
+}
+
+function buildLoopSummaryReportLines(snapshot) {
+  const lines = [];
+  lines.push('Loop Diagnostics Report');
+  lines.push(`Generated: ${snapshot.generatedAt.toLocaleString('en-GB')}`);
+  if (reportTechnician) lines.push(`Technician: ${reportTechnician}`);
+  if (reportSiteLine) lines.push(`Site / line: ${reportSiteLine}`);
+  lines.push('');
+  lines.push(`Total devices: ${snapshot.total}`);
+  lines.push(`Free addresses: ${snapshot.free}`);
+  lines.push('');
+  lines.push(`SLC status: ${snapshot.slcStatus || '—'}`);
+  lines.push(`24V OUT status: ${snapshot.v24OutStatus || '—'}`);
+  lines.push('');
+  if (snapshot.duplicateAddrs.length > 0) {
+    lines.push(`Duplicate addresses (${snapshot.duplicateAddrs.length}):`);
+    snapshot.duplicateAddrs.forEach(addr => lines.push(`  - ${pad3(addr)}`));
+  } else {
+    lines.push('Duplicate addresses: none');
+  }
+  lines.push('');
+  lines.push('By category:');
+  if (snapshot.categories.length > 0) {
+    snapshot.categories.forEach(r => lines.push(`  ${r.label}: ${r.count}`));
+  } else {
+    lines.push('  (none)');
+  }
+  return lines;
+}
+
+function downloadLoopSummaryReport(snapshot) {
+  const lines = buildLoopSummaryReportLines(snapshot);
+  const blob = new Blob([lines.join('\n') + '\n'], { type: 'text/plain' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `loop-summary-report-${snapshot.generatedAt.getTime()}.txt`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+// "Generate Loop Summary Report" opens the preview screen instead of
+// downloading straight away — snapshots the current loop data first so the
+// preview (and whatever it later shares/downloads) stays stable even if
+// loop state moves on while it's open.
+function openReportPreview() {
+  reportSnapshot = buildReportSnapshot();
+  navScreen = 'reportPreview';
+  render();
+}
+
+function populateReportPreview() {
+  if (!reportSnapshot) return;
+  reportDateTimeVal.textContent = reportSnapshot.generatedAt.toLocaleString('en-GB');
+  reportTechnicianInput.value = reportTechnician;
+  reportSiteLineInput.value = reportSiteLine;
+  reportTotalDevicesVal.textContent = reportSnapshot.total;
+
+  const hasDuplicates = reportSnapshot.duplicateAddrs.length > 0;
+  reportStatusBanner.classList.toggle('warn', hasDuplicates);
+  reportStatusOkIcon.style.display = hasDuplicates ? 'none' : '';
+  reportStatusWarnIcon.style.display = hasDuplicates ? '' : 'none';
+  reportStatusText.textContent = hasDuplicates
+    ? `Electrical status: ${reportSnapshot.duplicateAddrs.length} duplicate address${reportSnapshot.duplicateAddrs.length === 1 ? '' : 'es'} found`
+    : 'Electrical status: Functional — no shorts';
+
+  reportSlcStatusVal.textContent = reportSnapshot.slcStatus || '—';
+  reportSlcStatusVal.style.color = (reportSnapshot.slcStatus && reportSnapshot.slcStatus !== 'OK') ? 'var(--red)' : '';
+  reportV24OutStatusVal.textContent = reportSnapshot.v24OutStatus || '—';
+  reportV24OutStatusVal.style.color = (reportSnapshot.v24OutStatus && reportSnapshot.v24OutStatus !== 'OK') ? 'var(--red)' : '';
+
+  reportCategoryList.innerHTML = '';
+  reportSnapshot.categories.forEach(r => {
+    const row = document.createElement('div');
+    row.className = 'reportRow';
+    const label = document.createElement('span');
+    label.textContent = r.label;
+    const count = document.createElement('span');
+    count.textContent = r.count;
+    row.appendChild(label);
+    row.appendChild(count);
+    reportCategoryList.appendChild(row);
+  });
+}
+
+// Share report: hands the report text to the OS share sheet (email,
+// WhatsApp, AirDrop, etc.) when the browser supports sharing files, falling
+// back to the plain download this screen's data used to go straight to.
+function shareLoopSummaryReport() {
+  if (!reportSnapshot) return;
+  const lines = buildLoopSummaryReportLines(reportSnapshot);
+  const text = lines.join('\n') + '\n';
+  const file = new File([text], `loop-summary-report-${reportSnapshot.generatedAt.getTime()}.txt`, { type: 'text/plain' });
+
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    navigator.share({ files: [file], title: 'Loop Summary Report' }).catch(() => {
+      downloadLoopSummaryReport(reportSnapshot);
+    });
+  } else {
+    downloadLoopSummaryReport(reportSnapshot);
+  }
+}
+
+// ---- BLE plumbing (same approach as ble_manual_test_mobile3.html) ----
+
+function textToHexAsciiPayload(text) {
+  const asciiOnly = Array.from(text).filter(ch => ch.charCodeAt(0) < 128).join('');
+  const bytes = new TextEncoder().encode(asciiOnly);
+  let hex = '';
+  for (const b of bytes) hex += b.toString(16).padStart(2, '0');
+  return new TextEncoder().encode(hex.toUpperCase());
+}
+
+function isHexString(s) {
+  return s.length > 0 && s.length % 2 === 0 && /^[0-9A-Fa-f]+$/.test(s);
+}
+
+function hexToBytes(hex) {
+  const out = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < hex.length; i += 2) out[i / 2] = parseInt(hex.substr(i, 2), 16);
+  return out;
+}
+
+function handleNotification(bytes) {
+  let asciiStr = '';
+  try {
+    asciiStr = Array.from(bytes).map(b => String.fromCharCode(b)).join('').trim();
+  } catch (e) { /* fall through */ }
+
+  const decoded = isHexString(asciiStr) ? hexToBytes(asciiStr) : bytes;
+  let text;
+  try {
+    text = new TextDecoder('utf-8', { fatal: false }).decode(decoded);
+  } catch (e) {
+    return;
+  }
+  log(text.trim());
+
+  // Checked on every line regardless of screen — the firmware streams these
+  // on its own ~3.5s timer independently of navScreen/work_state.
+  const vbatMatch = VBAT_PERCENT_RE.exec(text);
+  if (vbatMatch) {
+    batteryPercent = parseFloat(vbatMatch[1]);
+    renderBatteryIndicator();
+  }
+  const usbVoltageMatch = USB_VOLTAGE_RE.exec(text);
+  if (usbVoltageMatch) {
+    const usbVoltage = parseFloat(usbVoltageMatch[1]);
+    usbStatus = (usbVoltage > USB_CONNECTED_THRESHOLD_V) ? 'OK' : 'Not Connected';
+    renderBatteryIndicator();
+  }
+  const usbMatch = USB_STATUS_RE.exec(text);
+  if (usbMatch) {
+    usbStatus = usbMatch[1];
+    renderBatteryIndicator();
+  }
+  const slcMatch = SLC_STATUS_RE.exec(text);
+  if (slcMatch) {
+    slcStatus = slcMatch[1];
+  }
+  const v24OutMatch = V24_OUT_STATUS_RE.exec(text);
+  if (v24OutMatch) {
+    v24OutStatus = v24OutMatch[1];
+  }
+  const hCurrMatch = H_CURR_RE.exec(text);
+  if (hCurrMatch) {
+    hCurrentMa = parseFloat(hCurrMatch[1]);
+  }
+  // Sent once, right after connecting — "Version 14" ("=" would be the One
+  // Device screen's own "...Version=14..." line, never this one).
+  const fwVersionMatch = FW_VERSION_RE.exec(text);
+  if (fwVersionMatch) {
+    currentFirmwareVersion = parseInt(fwVersionMatch[1], 10);
+    maybeShowOtaAvailable();
+  }
+
+  if (LOOP_SCREENS.includes(navScreen)) {
+    handleLoopTestLine(text);
+  } else {
+    handleDeviceLine(text);
+  }
+}
+
+function queueGattWrite(payload, targetChar) {
+  let char = characteristic;
+  if (targetChar) {
+    char = targetChar;
+  }
+  const result = writeChain.then(() => {
+    if (char.writeValueWithoutResponse) {
+      return char.writeValueWithoutResponse(payload);
+    }
+    return char.writeValue(payload);
+  });
+  writeChain = result.catch(() => {});
+  return result;
+}
+
+async function sendText(text) {
+  if (!characteristic) return;
+  try {
+    await queueGattWrite(textToHexAsciiPayload(text));
+  } catch (err) {
+    log(`Write failed: ${err}`);
+    onDisconnected();
+  }
+}
+
+// ---- Auth (FFF2, ble_auth.c) — HMAC-SHA256 challenge-response, same
+// hex-ASCII wire encoding as FFF1 (ble.c routes BLE_TYPE_ATTR_2 through the
+// same convert_ascii_to_hex() as ATTR_1). Ported from
+// ble_manual_test_mobile3.html; run once, right after connecting, before
+// any FFF1 command — the firmware now silently drops FFF1 commands from an
+// unauthenticated client.
+function writeHexEncodedToCharacteristic(char, bytes) {
+  let hex = '';
+  for (const b of bytes) hex += b.toString(16).padStart(2, '0');
+  const payload = new TextEncoder().encode(hex.toUpperCase());
+  return queueGattWrite(payload, char);
+}
+
+function handleAuthNotification(bytes) {
+  if (!authNotifyResolve) return; // unexpected/stray — ignore
+  clearTimeout(authNotifyTimer);
+  const resolve = authNotifyResolve;
+  authNotifyResolve = null;
+  const asciiStr = Array.from(bytes).map(b => String.fromCharCode(b)).join('').trim();
+  resolve(isHexString(asciiStr) ? hexToBytes(asciiStr) : new Uint8Array(0));
+}
+
+function waitForAuthReply() {
+  return new Promise((resolve, reject) => {
+    authNotifyResolve = resolve;
+    authNotifyTimer = setTimeout(() => {
+      authNotifyResolve = null;
+      reject(new Error('timed out waiting for device reply on FFF2'));
+    }, AUTH_REPLY_TIMEOUT_MS);
+  });
+}
+
+async function authenticate() {
+  if (!authCharacteristic) throw new Error('not connected');
+
+  const challengeWait = waitForAuthReply();
+  await writeHexEncodedToCharacteristic(authCharacteristic, new Uint8Array([AUTH_CMD_REQ]));
+  const challengeFrame = await challengeWait;
+
+  if (challengeFrame.length < 17 || challengeFrame[0] !== AUTH_CMD_CHALLENGE) {
+    throw new Error(`unexpected auth reply (expected 0xA1 + 16 bytes, got ${challengeFrame.length} bytes starting 0x${(challengeFrame[0] || 0).toString(16)})`);
+  }
+  const challenge = challengeFrame.slice(1, 17);
+
+  const hmacKey = await crypto.subtle.importKey(
+    'raw', AUTH_SHARED_KEY, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const hmac = new Uint8Array(await crypto.subtle.sign('HMAC', hmacKey, challenge));
+
+  const responseFrame = new Uint8Array(1 + hmac.length);
+  responseFrame[0] = AUTH_CMD_RESPONSE;
+  responseFrame.set(hmac, 1);
+
+  const okWait = waitForAuthReply();
+  await writeHexEncodedToCharacteristic(authCharacteristic, responseFrame);
+  const resultFrame = await okWait;
+
+  return resultFrame.length > 0 && resultFrame[0] === AUTH_CMD_OK;
+}
+
+// ---- OTA firmware update (file_rcv.c/.h) — ported from
+// ble_manual_test_mobile3.html's Upgrade screen. ----
+
+// 14 -> "1.4" — same integer-with-implied-decimal-point convention as
+// PROG7000_VERSION itself (main.h) and firmware-manifest.json's "version".
+function formatFwVersion(v) {
+  if (v === null || v === undefined) return '—';
+  return (v / 10).toFixed(1);
+}
+
+// Fetched once per connection, right after connect() finishes — cheap (a
+// few bytes of JSON), unlike fetching the whole .bin just to check for an
+// update. Compared against currentFirmwareVersion (from the device's own
+// "Version NN" banner) the moment either one arrives — whichever is later.
+async function fetchFirmwareManifest() {
+  try {
+    const resp = await fetch(`${FIRMWARE_MANIFEST_URL}?t=${Date.now()}`, { cache: 'no-store' });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    otaManifest = await resp.json();
+    maybeShowOtaAvailable();
+  } catch (err) {
+    log(`Firmware manifest fetch failed: ${err}`);
+  }
+}
+
+function maybeShowOtaAvailable() {
+  if (otaPromptShown) return;
+  if (currentFirmwareVersion === null || !otaManifest) return;
+  if (!(otaManifest.version > currentFirmwareVersion)) return;
+  otaPromptShown = true;
+  otaCurrentVersionVal.textContent = formatFwVersion(currentFirmwareVersion);
+  otaNewVersionVal.textContent = formatFwVersion(otaManifest.version);
+  otaAvailableError.style.display = 'none';
+  otaAvailableOverlay.classList.add('open');
+}
+
+function closeOtaAvailableModal() {
+  otaAvailableOverlay.classList.remove('open');
+}
+
+function otaBatteryBlockedReason() {
+  if (batteryPercent === null) {
+    return 'no battery reading yet from the device — wait a few seconds and try again.';
+  }
+  return `battery is ${Math.round(batteryPercent)}% — needs to be at least ${UPGRADE_MIN_BATTERY_PERCENT}% before risking a self-update (power loss during the erase/rewrite has no fallback).`;
+}
+
+function startFirmwareUpdate() {
+  if (batteryPercent === null || batteryPercent < UPGRADE_MIN_BATTERY_PERCENT) {
+    otaAvailableError.textContent = `Can't update yet — ${otaBatteryBlockedReason()}`;
+    otaAvailableError.style.display = '';
+    return;
+  }
+  closeOtaAvailableModal();
+  otaFromVersion = currentFirmwareVersion;
+  otaUpdateFromVal.textContent = formatFwVersion(otaFromVersion);
+  otaUpdateToVal.textContent = formatFwVersion(otaManifest.version);
+  navScreen = 'otaUpdating';
+  otaCriticalInProgress = true;
+  render();
+  performFirmwareUpdate();
+}
+
+// Call on any recoverable OTA failure (download/transfer — nothing has been
+// written to the device's boot image yet, so there's nothing unsafe about
+// letting the user leave and retry). Not used once "apply update" has been
+// sent: from there on a disconnect is expected (the device resetting into
+// its new firmware), not a failure.
+function otaFail(message) {
+  otaCriticalInProgress = false;
+  setOtaStatus(message, null, null);
+  render();
+}
+
+function setOtaStatus(statusText, percent, etaSeconds) {
+  otaProgressStatusVal.textContent = statusText;
+  if (percent === null) {
+    otaProgressPercentVal.textContent = '';
+  } else {
+    const clamped = Math.max(0, Math.min(100, percent));
+    otaProgressBarFillEl.style.width = `${clamped.toFixed(1)}%`;
+    otaProgressPercentVal.textContent = `${Math.round(clamped)}%`;
+  }
+  if (etaSeconds === null) {
+    otaProgressEtaVal.textContent = '';
+  } else {
+    otaProgressEtaVal.textContent = (etaSeconds <= 0) ? 'finishing…' : `~${etaSeconds}s left`;
+  }
+}
+
+// Downloads the fetched/manifest-named .bin, sends it over FF01, then — on
+// FILE OK — sends "apply update" over the ordinary FFF1 text channel
+// (Prog7000_App.c's CommandParser + boot_apply.c). The device re-verifies
+// the staged image's CRC32 itself before touching anything, resets
+// immediately on success, and the BLE link drops the instant it resets —
+// expected, not a failure; onDisconnected() picks up from there via
+// otaApplyPending and reconnects automatically (see beginOtaReconnect()).
+async function performFirmwareUpdate() {
+  // Force the device into WORK_STATE_IDLE first — otherwise its ongoing
+  // sensor/loop polling shares the same UART the file transfer runs over
+  // and can corrupt or stall it. Same "stop" command goBack() already uses
+  // to leave loopScan/runAll; Prog7000_App.c's CommandParser always ends up
+  // in WORK_STATE_IDLE from it, directly or via the _END states. No ack to
+  // wait on, so just give it a moment to settle.
+  setOtaStatus('Stopping device activity…', 0, null);
+  sendText('stop');
+  await new Promise(resolve => setTimeout(resolve, 500));
+
+  setOtaStatus('Downloading update…', 0, null);
+  let bytes;
+  try {
+    const resp = await fetch(`${otaManifest.file}?t=${Date.now()}`, { cache: 'no-store' });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    bytes = new Uint8Array(await resp.arrayBuffer());
+  } catch (err) {
+    otaFail(`Download failed: ${err}`);
+    return;
+  }
+
+  const startTime = Date.now();
+  setOtaStatus('Sending to device…', 0, null);
+  let result;
+  try {
+    result = await sendFileOverBle(bytes, (sent, total) => {
+      const pct = (sent / total) * 100;
+      const elapsedSec = (Date.now() - startTime) / 1000;
+      const rate = sent / Math.max(elapsedSec, 0.001); // bytes/sec
+      const etaSeconds = (rate > 0) ? Math.round((total - sent) / rate) : null;
+      setOtaStatus('Sending to device…', pct, etaSeconds);
+    });
+  } catch (err) {
+    otaFail(`Transfer failed: ${err}`);
+    return;
+  }
+
+  if (!result.ok) {
+    otaFail(`Update failed: ${result.reason}`);
+    return;
+  }
+
+  setOtaStatus('Applying update — device will reset now…', 100, 0);
+  otaApplyPending = true;
+  sendText('apply update');
+
+  // Nothing left to wait on over a link that's about to drop anyway — the
+  // device already re-verified the staged image's CRC32 during the transfer
+  // above (the FILE_OK check), so "apply update" succeeding is a given.
+  // Show F3 right away, hold it a few seconds, then start looking for the
+  // device again on its new firmware (beginOtaReconnect()).
+  otaCriticalInProgress = false;
+  navScreen = 'otaDone';
+  render();
+  otaDoneTimer = setTimeout(() => {
+    otaDoneTimer = null;
+    beginOtaReconnect();
+  }, OTA_DONE_DISPLAY_MS);
+}
+
+// ---- CRC-32 (IEEE 802.3 / zlib, same as crc32_update() in file_rcv.c) ----
+let crc32Table = null;
+function crc32(bytes) {
+  if (!crc32Table) {
+    crc32Table = new Uint32Array(256);
+    for (let i = 0; i < 256; i++) {
+      let c = i;
+      for (let j = 0; j < 8; j++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+      crc32Table[i] = c >>> 0;
+    }
+  }
+  let crc = 0xFFFFFFFF;
+  for (let i = 0; i < bytes.length; i++) {
+    crc = (crc >>> 8) ^ crc32Table[(crc ^ bytes[i]) & 0xFF];
+  }
+  return (crc ^ 0xFFFFFFFF) >>> 0;
+}
+
+// ---- File transfer (FF01, file_rcv.c/.h) ----
+const FILE_CHUNK_PAYLOAD_SIZE = 245; // fixed — matches ble.c/file_rcv.h comments
+const FILE_ACK_SIGNAL = 6;
+const FILE_NAK_SIGNAL = 7;
+const FILE_OK_SIGNAL  = 8;
+const FILE_BAD_SIGNAL = 9;
+const FILE_REPLY_TIMEOUT_MS = 5000;
+
+// FF01 writes really are raw binary (the ISR fast-path in ble.c bypasses
+// convert_ascii_to_hex for incoming file data), but the ACK/NAK/FILE_OK/
+// FILE_BAD reply going the OTHER way is sent via ble_sendData(), which
+// ALWAYS hex-encodes regardless of channel — so the single-byte signal
+// arrives as two ASCII hex chars, same decode as handleAuthNotification().
+function handleFileNotification(bytes) {
+  if (!fileNotifyResolve) return; // unexpected/stray — ignore
+  clearTimeout(fileNotifyTimer);
+  const resolve = fileNotifyResolve;
+  fileNotifyResolve = null;
+  const asciiStr = Array.from(bytes).map(b => String.fromCharCode(b)).join('').trim();
+  const decoded = isHexString(asciiStr) ? hexToBytes(asciiStr) : bytes;
+  resolve(decoded.length > 0 ? decoded[0] : -1);
+}
+
+// Writes one frame (10-byte header, or 247-byte chunk) and waits for the
+// single-byte ACK/NAK/FILE_OK/FILE_BAD reply, retrying the SAME frame on
+// NAK — exactly what file_rcv.c expects ("NAK — retry the same write").
+async function writeFileFrame(bytes, maxRetries) {
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    const replyWait = new Promise((resolve, reject) => {
+      fileNotifyResolve = resolve;
+      fileNotifyTimer = setTimeout(() => {
+        fileNotifyResolve = null;
+        reject(new Error('timed out waiting for device reply'));
+      }, FILE_REPLY_TIMEOUT_MS);
+    });
+    await queueGattWrite(bytes, fileCharacteristic);
+    const reply = await replyWait;
+    if (reply !== FILE_NAK_SIGNAL) return reply;
+    // NAK — loop again and resend the identical frame.
+  }
+  throw new Error(`gave up after ${maxRetries} NAKs`);
+}
+
+// Sends fileBytes over FF01 per file_rcv.c's exact framing:
+//   header  = [size_u32_LE(4) | hdr_sum16_LE(2) | crc32_LE(4)]   (10 bytes)
+//   chunk   = [payload(245, zero-padded on the last chunk) | sum16_LE(2)] (247 bytes)
+// onProgress(bytesSent, totalBytes) is called after every chunk.
+async function sendFileOverBle(fileBytes, onProgress) {
+  const size = fileBytes.length;
+  const fileCrc = crc32(fileBytes);
+
+  const header = new Uint8Array(10);
+  header[0] = size & 0xFF; header[1] = (size >>> 8) & 0xFF;
+  header[2] = (size >>> 16) & 0xFF; header[3] = (size >>> 24) & 0xFF;
+  const hdrSum = (header[0] + header[1] + header[2] + header[3]) & 0xFFFF;
+  header[4] = hdrSum & 0xFF; header[5] = (hdrSum >>> 8) & 0xFF;
+  header[6] = fileCrc & 0xFF; header[7] = (fileCrc >>> 8) & 0xFF;
+  header[8] = (fileCrc >>> 16) & 0xFF; header[9] = (fileCrc >>> 24) & 0xFF;
+
+  const headerReply = await writeFileFrame(header, 5);
+  if (headerReply !== FILE_ACK_SIGNAL) {
+    throw new Error(`header rejected (reply=0x${headerReply.toString(16)}) — bad size or hdr_sum16`);
+  }
+
+  let offset = 0;
+  while (offset < size) {
+    const n = Math.min(FILE_CHUNK_PAYLOAD_SIZE, size - offset);
+    // Uint8Array is zero-initialized, so the tail of the final short chunk
+    // is 0x00 padding automatically — matches file_rcv.c's own expectation.
+    const chunk = new Uint8Array(FILE_CHUNK_PAYLOAD_SIZE + 2);
+    chunk.set(fileBytes.subarray(offset, offset + n), 0);
+    let sum = 0;
+    for (let i = 0; i < FILE_CHUNK_PAYLOAD_SIZE; i++) sum = (sum + chunk[i]) & 0xFFFF;
+    chunk[FILE_CHUNK_PAYLOAD_SIZE] = sum & 0xFF;
+    chunk[FILE_CHUNK_PAYLOAD_SIZE + 1] = (sum >>> 8) & 0xFF;
+
+    const reply = await writeFileFrame(chunk, 5);
+    offset += n;
+    if (onProgress) onProgress(offset, size);
+
+    if (reply === FILE_OK_SIGNAL) return { ok: true };
+    if (reply === FILE_BAD_SIGNAL) return { ok: false, reason: 'whole-file CRC32 mismatch (FILE_BAD)' };
+    // else FILE_ACK_SIGNAL — normal mid-transfer ack, continue.
+  }
+  return { ok: true };
+}
+
+async function acquireWakeLock() {
+  if (!('wakeLock' in navigator)) return;
+  try {
+    wakeLock = await navigator.wakeLock.request('screen');
+    wakeLock.addEventListener('release', () => { wakeLock = null; });
+  } catch (e) { /* ignore — not fatal */ }
+}
+function releaseWakeLock() {
+  if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+}
+
+function startKeepalive() {
+  stopKeepalive();
+  keepaliveTimer = setInterval(() => sendText(KEEPALIVE_TEXT), KEEPALIVE_INTERVAL_MS);
+}
+function stopKeepalive() {
+  if (keepaliveTimer) { clearInterval(keepaliveTimer); keepaliveTimer = null; }
+}
+
+// Acquires FFF1/FFF2/FF01 from an already-GATT-connected `server` and
+// authenticates — shared by connect() (first connection, via the device
+// picker) and beginOtaReconnect() (the automatic reconnect after an "apply
+// update" reset, reusing the SAME already-permitted BluetoothDevice object,
+// no picker). Characteristic objects don't survive a GATT disconnect, so
+// both call sites re-fetch them here rather than reusing stale ones.
+async function setupConnectedSession() {
+  const service = await server.getPrimaryService(SERVICE_UUID);
+  characteristic = await service.getCharacteristic(CHAR_UUID);
+  await characteristic.startNotifications();
+  characteristic.addEventListener('characteristicvaluechanged', (event) => {
+    handleNotification(new Uint8Array(event.target.value.buffer));
+  });
+
+  authCharacteristic = await service.getCharacteristic(AUTH_CHAR_UUID);
+  await authCharacteristic.startNotifications();
+  authCharacteristic.addEventListener('characteristicvaluechanged', (event) => {
+    handleAuthNotification(new Uint8Array(event.target.value.buffer));
+  });
+
+  const fileService = await server.getPrimaryService(FILE_SERVICE_UUID);
+  fileCharacteristic = await fileService.getCharacteristic(FILE_CHAR_UUID);
+  await fileCharacteristic.startNotifications();
+  fileCharacteristic.addEventListener('characteristicvaluechanged', (event) => {
+    handleFileNotification(new Uint8Array(event.target.value.buffer));
+  });
+
+  log('Authenticating...');
+  const authOk = await authenticate();
+  if (!authOk) {
+    throw new Error('authentication rejected by device');
+  }
+  log('Authenticated.');
+
+  startKeepalive();
+  acquireWakeLock();
+}
+
+async function connect() {
+  if (!navigator.bluetooth) {
+    log('Web Bluetooth is not available in this browser (need Chrome on Android).');
+    return;
+  }
+  appState = 'scanning';
+  connectError = null;
+  render();
+  writeChain = Promise.resolve();
+  try {
+    device = await navigator.bluetooth.requestDevice({
+      filters: [{ namePrefix: DEVICE_NAME_PREFIX }],
+      // FILE_SERVICE_UUID (FF00) must be listed here too — Web Bluetooth
+      // refuses getPrimaryService() on any service not named at request
+      // time, even if the device actually exposes it.
+      optionalServices: [SERVICE_UUID, FILE_SERVICE_UUID]
+    });
+    device.addEventListener('gattserverdisconnected', onDisconnected);
+
+    server = await device.gatt.connect();
+    await setupConnectedSession();
+
+    appState = 'waiting';
+    mode = 'custom';
+    targetAddress = 1;
+    lastChAddr = null;
+    pendingCustomAddr = null;
+    customPhase = 'idle';
+    doneCount = 0;
+    lastAddr = null;
+    lastValue = null;
+    navScreen = 'home';
+    currentFirmwareVersion = null;
+    otaManifest = null;
+    otaPromptShown = false;
+    render();
+    sendText('get device');
+    fetchFirmwareManifest();
+  } catch (err) {
+    log(`Connect failed: ${err}`);
+    appState = 'connect';
+    characteristic = null;
+    authCharacteristic = null;
+    fileCharacteristic = null;
+    if (device && device.gatt.connected) {
+      device.gatt.disconnect();
+    }
+    render();
+  }
+}
+
+// After "apply update" the firmware resets and the BLE link drops —
+// expected, not a failure, and by now F3 has already been showing for a
+// few seconds (see performFirmwareUpdate()). `device` is still the same
+// BluetoothDevice object the picker already granted access to, so
+// gatt.connect() can retry without showing the chooser again (no new user
+// gesture needed for a device already selected once this page session).
+// Keeps retrying every OTA_RECONNECT_INTERVAL_MS until it succeeds or
+// OTA_RECONNECT_TIMEOUT_MS runs out — the device needs a few seconds to
+// actually reboot and start advertising again before the first attempt can
+// succeed, and on real hardware needs its physical connect button pressed
+// too, so the scanning screen may sit and retry for a while before that.
+const OTA_DONE_DISPLAY_MS = 10000;
+const OTA_RECONNECT_INTERVAL_MS = 2000;
+const OTA_RECONNECT_TIMEOUT_MS = 60000;
+
+async function beginOtaReconnect() {
+  appState = 'scanning';
+  navScreen = 'home';
+  connectError = null;
+  render();
+  const deadline = Date.now() + OTA_RECONNECT_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, OTA_RECONNECT_INTERVAL_MS));
+    try {
+      server = await device.gatt.connect();
+      await setupConnectedSession();
+      otaApplyPending = false;
+      // Same post-connect state connect() sets up on a fresh pairing.
+      appState = 'waiting';
+      mode = 'custom';
+      targetAddress = 1;
+      lastChAddr = null;
+      pendingCustomAddr = null;
+      customPhase = 'idle';
+      doneCount = 0;
+      lastAddr = null;
+      lastValue = null;
+      navScreen = 'home';
+      currentFirmwareVersion = null;
+      otaManifest = null;
+      otaPromptShown = false;
+      render();
+      sendText('get device');
+      fetchFirmwareManifest();
+      return;
+    } catch (err) {
+      // Not up yet — keep retrying until the deadline.
+    }
+  }
+  otaApplyPending = false;
+  appState = 'connect';
+  connectError = 'Reconnect failed — tap to retry once the device has rebooted.';
+  navScreen = 'home';
+  render();
+}
+
+function onDisconnected() {
+  stopKeepalive();
+  releaseWakeLock();
+  characteristic = null;
+  authCharacteristic = null;
+  fileCharacteristic = null;
+  server = null;
+
+  if (otaApplyPending) {
+    // F3 and the reconnect that follows it are already being driven by
+    // their own timer (performFirmwareUpdate()/beginOtaReconnect()) — this
+    // disconnect is just the device resetting, expected, nothing to do.
+    return;
+  }
+
+  appState = 'connect';
+  clearInterval(loopScanTimer);
+  loopScanTimer = null;
+  navScreen = 'home';
+  batteryPercent = null;
+  usbStatus = null;
+  renderBatteryIndicator();
+  render();
+}
+
+function disconnect() {
+  if (device && device.gatt.connected) {
+    device.gatt.disconnect(); // fires onDisconnected via the listener above
+  } else {
+    onDisconnected();
+  }
+}
+
+// Header arrow: goes back one screen within Loop test, same target each
+// screen's own "Back"/"Cancel" button already uses. Only on the top-level
+// Home screen, where there's nowhere left to go back to, it still disconnects.
+function goBack() {
+  // Critical process — interrupting a flash write has no fallback. The
+  // header arrow is hidden for this screen too (see render()); this guard
+  // covers it being pressed just before that takes effect. Once a failure
+  // has cleared otaCriticalInProgress (otaFail()), nothing unsafe has
+  // happened yet, so falls through and lets the user leave/retry.
+  if (navScreen === 'otaUpdating' && otaCriticalInProgress) {
+    return;
+  }
+  if (navScreen === 'otaDone') {
+    skipOtaDoneWait();
+    return;
+  }
+  if (navScreen === 'runAll') {
+    sendText('stop');
+    navScreen = 'loopResults';
+    render();
+    return;
+  }
+  if (navScreen === 'reportPreview') {
+    navScreen = 'loopResults';
+    render();
+    return;
+  }
+  if (navScreen === 'deviceList') {
+    navScreen = 'loopResults';
+    render();
+    return;
+  }
+  if (navScreen === 'loopScan') {
+    sendText('stop');
+    exitLoopTest();
+    return;
+  }
+  if (navScreen === 'loopResults') {
+    exitLoopTest();
+    return;
+  }
+  disconnect();
+}
+
+// ---- UI wiring ----
+connectCircle.addEventListener('click', () => {
+  if (appState === 'connect') connect();
+});
+backBtn.addEventListener('click', goBack);
+
+// Settings menu — opened from the person icon. Starts with one item (Log
+// on/off); more settings can be added as more .settingsMenuItem rows.
+// After tapping Log or Additional Device Info, the menu briefly stays open
+// (so the Off->On switch is visible) and then closes itself, instead of
+// requiring a separate tap outside to dismiss it.
+const SETTINGS_MENU_AUTO_CLOSE_MS = 1000;
+let settingsMenuAutoCloseTimer = null;
+function scheduleSettingsMenuAutoClose() {
+  clearTimeout(settingsMenuAutoCloseTimer);
+  settingsMenuAutoCloseTimer = setTimeout(() => {
+    settingsMenuAutoCloseTimer = null;
+    settingsMenu.classList.remove('open');
+  }, SETTINGS_MENU_AUTO_CLOSE_MS);
+}
+settingsBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  clearTimeout(settingsMenuAutoCloseTimer);
+  settingsMenuAutoCloseTimer = null;
+  settingsMenu.classList.toggle('open');
+});
+document.addEventListener('click', (e) => {
+  if (!settingsMenu.classList.contains('open')) return;
+  if (settingsMenu.contains(e.target) || e.target === settingsBtn) return;
+  clearTimeout(settingsMenuAutoCloseTimer);
+  settingsMenuAutoCloseTimer = null;
+  settingsMenu.classList.remove('open');
+});
+settingsLogToggle.addEventListener('click', () => {
+  const nowOpen = logBox.classList.toggle('open');
+  settingsBtn.classList.toggle('active', nowOpen);
+  settingsLogStateEl.textContent = nowOpen ? 'On' : 'Off';
+  settingsLogStateEl.classList.toggle('on', nowOpen);
+  scheduleSettingsMenuAutoClose();
+});
+settingsAdditionalInfoToggle.addEventListener('click', () => {
+  showAdditionalDeviceInfo = !showAdditionalDeviceInfo;
+  settingsAdditionalInfoStateEl.textContent = showAdditionalDeviceInfo ? 'On' : 'Off';
+  settingsAdditionalInfoStateEl.classList.toggle('on', showAdditionalDeviceInfo);
+  render();
+  scheduleSettingsMenuAutoClose();
+});
+
+// ---- Address entry modal (same UX as ble_manual_test_mobile3.html's
+// "change addr" button: readonly input, our own keypad — never summons the
+// OS keyboard) ----
+const addrModalOverlayEl = document.getElementById('addrModalOverlay');
+const addrModalInputEl = document.getElementById('addrModalInput');
+const addrModalKeypadEl = document.getElementById('addrModalKeypad');
+const addrModalClearBtn = document.getElementById('addrModalClear');
+const addrModalBackspaceBtn = document.getElementById('addrModalBackspace');
+const addrModalCancelBtn = document.getElementById('addrModalCancel');
+const addrModalOkBtn = document.getElementById('addrModalOk');
+
+let addrModalIsFreshValue = true;
+
+addrModalKeypadEl.addEventListener('click', (e) => {
+  const digitBtn = e.target.closest('.keypadBtn');
+  if (!digitBtn) return;
+  if (addrModalIsFreshValue) {
+    addrModalInputEl.value = digitBtn.dataset.digit;
+    addrModalIsFreshValue = false;
+  } else if (addrModalInputEl.value.length < 3) {
+    addrModalInputEl.value += digitBtn.dataset.digit;
+  }
+});
+addrModalBackspaceBtn.addEventListener('click', () => {
+  addrModalInputEl.value = addrModalInputEl.value.slice(0, -1);
+  addrModalIsFreshValue = false;
+});
+addrModalClearBtn.addEventListener('click', () => {
+  addrModalInputEl.value = '';
+  addrModalIsFreshValue = false;
+});
+
+function promptNumericAddress(defaultVal) {
+  return new Promise((resolve) => {
+    addrModalInputEl.value = defaultVal;
+    addrModalIsFreshValue = true;
+    addrModalOverlayEl.classList.add('open');
+
+    function cleanup() {
+      addrModalOverlayEl.classList.remove('open');
+      addrModalOkBtn.removeEventListener('click', onOk);
+      addrModalCancelBtn.removeEventListener('click', onCancel);
+      addrModalInputEl.removeEventListener('keydown', onKeydown);
+    }
+    function onOk() {
+      const value = addrModalInputEl.value;
+      cleanup();
+      resolve(value);
+    }
+    function onCancel() {
+      cleanup();
+      resolve(null);
+    }
+    function onKeydown(e) {
+      if (e.key === 'Enter') onOk();
+      else if (e.key === 'Escape') onCancel();
+    }
+    addrModalOkBtn.addEventListener('click', onOk);
+    addrModalCancelBtn.addEventListener('click', onCancel);
+    addrModalInputEl.addEventListener('keydown', onKeydown);
+  });
+}
+
+// Tapping the Target Address number itself (both modes) opens the keypad
+// to correct it — e.g. to jump/restart Sequential numbering at a chosen
+// address, or to re-send the same address again in Custom mode if the
+// previous attempt didn't take. This only edits the value; it does not
+// send anything by itself. Locked only while an address is actively being
+// written (appState === 'writing'), same as the button.
+targetValue.addEventListener('click', async () => {
+  if (appState === 'writing') return;
+  const input = await promptNumericAddress(String(targetAddress));
+  if (input === null) return; // cancelled
+  const trimmed = input.trim();
+  if (!/^\d{1,3}$/.test(trimmed)) return;
+  if (appState === 'writing') return; // a write may have started while the modal was open
+  targetAddress = Math.min(parseInt(trimmed, 10), MAX_DEVICE_ADDR);
+  render();
+  // Sequential: write the new address immediately if a device is already
+  // there — including one already programmed (correcting it on purpose).
+  maybeAutoWriteSequential({ allowProgrammed: true });
+});
+
+// "Program address":
+// - Sequential mode: fully automatic now (see handleDeviceLine) — the
+//   button is always disabled, this branch is unreachable from the UI and
+//   only kept as a safety net.
+// - Custom mode: sends "ch addr<N>" for whatever Target Address currently
+//   shows, right away — no waiting for confirmation, so the same address
+//   can be re-sent immediately if it didn't take. Target Address then
+//   advances by 1 on its own, and "get device" is resent so the firmware
+//   starts probing address 0 again for the next (unconfigured) device —
+//   by the time it's swapped in, the app is already watching for it.
+programBtn.addEventListener('click', () => {
+  if (mode === 'custom') {
+    if (!characteristic) return;
+    const n = targetAddress;
+    lastChAddr = n;
+    pendingCustomAddr = n;
+    customPhase = 'writing';
+    targetAddress = Math.min(n + 1, MAX_DEVICE_ADDR);
+    doneCount++;
+    render();
+    sendText('ch addr' + n);
+    // "get device" is NOT sent here — see pendingCustomAddr: it's sent once
+    // the device confirms this address (or, failing that, once it goes
+    // quiet) from handleDeviceLine, never immediately after "ch addr".
+    return;
+  }
+
+  if (appState !== 'detected') return;
+  writingTarget = targetAddress;
+  appState = 'writing';
+  render();
+  sendText('ch addr' + targetAddress);
+});
+
+// Custom selection: technician picks the target address via the keypad
+// modal each time, instead of it auto-advancing. The rest of Script B
+// (duplicate-address list, etc.) is not built yet — this is just manual
+// address entry.
+modeCustomBtn.addEventListener('click', () => {
+  if (appState === 'writing') return;
+  mode = 'custom';
+  customPhase = 'idle';
+  render();
+});
+modeSeqBtn.addEventListener('click', () => {
+  if (appState === 'writing') return;
+  mode = 'sequential';
+  customPhase = 'idle';
+  render();
+  // Switching mode itself never triggers a write — only a device newly
+  // detected (handleDeviceLine) or an explicit address edit (targetValue
+  // click handler) does.
+});
+
+// ---- OTA firmware update wiring ----
+otaLaterBtn.addEventListener('click', closeOtaAvailableModal);
+otaAvailableCloseBtn.addEventListener('click', closeOtaAvailableModal);
+otaUpdateNowBtn.addEventListener('click', () => {
+  startFirmwareUpdate();
+});
+// Skip the rest of F3's display wait and start looking for the device now
+// — same result the timer would reach on its own, just sooner. Used by the
+// Done button and by the nav bar/back arrow, since on F3 there's no other
+// sensible place for them to go.
+function skipOtaDoneWait() {
+  if (otaDoneTimer) {
+    clearTimeout(otaDoneTimer);
+    otaDoneTimer = null;
+  }
+  beginOtaReconnect();
+}
+otaDoneBtn.addEventListener('click', skipOtaDoneWait);
+
+// ---- Loop test nav wiring ----
+navHomeBtn.addEventListener('click', () => {
+  if (navScreen === 'home') return;
+  if (navScreen === 'otaUpdating' && otaCriticalInProgress) return; // critical process — can't leave
+  if (navScreen === 'otaDone') { skipOtaDoneWait(); return; }
+  exitLoopTest();
+});
+navLoopBtn.addEventListener('click', () => {
+  if (navScreen === 'loopScan') return; // already scanning
+  if (navScreen === 'otaUpdating' && otaCriticalInProgress) return;
+  if (navScreen === 'otaDone') { skipOtaDoneWait(); return; }
+  startLoopTest();
+});
+loopCancelBtn.addEventListener('click', () => {
+  sendText('stop');
+  exitLoopTest();
+});
+loopRescanBtn.addEventListener('click', () => {
+  startLoopTest();
+});
+loopViewAllBtn.addEventListener('click', () => {
+  openDeviceList();
+});
+loopRunAllBtn.addEventListener('click', () => {
+  startRunAllDevices();
+});
+loopReportBtn.addEventListener('click', () => {
+  openReportPreview();
+});
+shareReportBtn.addEventListener('click', () => {
+  shareLoopSummaryReport();
+});
+reportTechnicianInput.addEventListener('input', () => {
+  reportTechnician = reportTechnicianInput.value;
+  localStorage.setItem('prog7000_technician', reportTechnician);
+});
+reportSiteLineInput.addEventListener('input', () => {
+  reportSiteLine = reportSiteLineInput.value;
+  localStorage.setItem('prog7000_siteLine', reportSiteLine);
+});
+deviceListBackBtn.addEventListener('click', () => {
+  navScreen = 'loopResults';
+  render();
+});
+
+// Stop: the firmware's own _END state is about to send one "Receive error =
+// N (Addr M)" line per address that answered poorly during this run, then
+// a final "Total transmit = ... Total receive error = ..." line — open and
+// clear the results list now so those can just be appended as they arrive.
+runAllStopBtn.addEventListener('click', () => {
+  runAllStopped = true;
+  runAllPerAddrErrors = [];
+  render();
+  sendText('stop');
+});
+// Continue: resuming — the "who answered poorly" list from the last Stop is
+// now stale (a fresh run may produce a completely different set), and the
+// live Address line is relevant again. Total transmit/receive error are NOT
+// reset here — the firmware itself keeps accumulating them across Stop/
+// Continue, only a fresh "Run All Devices" tap resets the counters.
+runAllContinueBtn.addEventListener('click', () => {
+  runAllStopped = false;
+  runAllAddr = null;
+  runAllPerAddrErrors = [];
+  render();
+  sendText('continue');
+});
+runAllBackBtn.addEventListener('click', () => {
+  // Always stop on the way out — same reasoning as
+  // ble_manual_test_mobile3.html's own "Back" from this screen: a
+  // continuous run left going in the background, unwatched, is never useful.
+  sendText('stop');
+  navScreen = 'loopResults';
+  render();
+});
+
+// Tapping a duplicate-address card toggles that device's LED, optimistically
+// (same as the rest of this app — no waiting for the device to confirm):
+// first tap sends LED ON (send addr<N>opc2) and fills the card solid red; second
+// tap sends LED OFF (send addr<N>opc3) and clears it back. LED_ON=2/LED_OFF=3 —
+// service_detector.h, same generic "send addr<N>opc<N>" command as
+// ble_manual_test_mobile3.html's own Led ON/OFF buttons.
+loopDupGrid.addEventListener('click', (e) => {
+  const card = e.target.closest('.loopDupCard');
+  if (!card) return;
+  const addr = parseInt(card.dataset.addr, 10);
+  const turningOn = loopLedState.get(addr) !== true;
+  loopLedState.set(addr, turningOn);
+  sendText(`send addr${addr}opc${turningOn ? 2 : 3}`);
+  render();
+});
+
+// Same LED on/off toggle, but reached by tapping a device's icon in the
+// "All Devices" list rather than a whole duplicate-address card.
+deviceListRowsEl.addEventListener('click', (e) => {
+  const icon = e.target.closest('.devIcon');
+  if (!icon) return;
+  const row = icon.closest('.deviceListLine');
+  if (!row) return;
+  const addr = parseInt(row.dataset.addr, 10);
+  const turningOn = loopLedState.get(addr) !== true;
+  loopLedState.set(addr, turningOn);
+  sendText(`send addr${addr}opc${turningOn ? 2 : 3}`);
+  render();
+});
+
+render();
+</script>
+</body>
+</html>
